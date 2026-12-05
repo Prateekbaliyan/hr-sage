@@ -1,5 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import { ActionRequestRecord, apiFetch } from "../api/client";
+import { showStampToast } from "../context/UiContext";
+import { SPRING_SNAPPY } from "../styles/motion";
 import { StampBadge } from "./StampBadge";
 
 interface ActionDraftCardProps {
@@ -7,13 +10,25 @@ interface ActionDraftCardProps {
   onUpdated: (updated: ActionRequestRecord) => void;
 }
 
-/** Confirmation-gated HR Action Autopilot card for leave requests, tickets, and checklists. */
+const HOLD_MS = 850;
+
+/** Confirmation-gated HR Action Autopilot card with Hold-to-Sign signature stroke. */
 export function ActionDraftCard({ draft, onUpdated }: ActionDraftCardProps) {
   const [payload, setPayload] = useState<Record<string, unknown>>(draft.payload_json);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [holdProgress, setHoldProgress] = useState(0);
+  const holdTimerRef = useRef<number | null>(null);
+  const holdStartRef = useRef<number>(0);
+  const reduced = useReducedMotion();
 
   const isDraft = draft.status === "draft";
+
+  useEffect(() => {
+    return () => {
+      if (holdTimerRef.current !== null) cancelAnimationFrame(holdTimerRef.current);
+    };
+  }, []);
 
   async function handleConfirm() {
     setBusy(true);
@@ -26,12 +41,46 @@ export function ActionDraftCard({ draft, onUpdated }: ActionDraftCardProps) {
       const confirmed = await apiFetch<ActionRequestRecord>(`/api/actions/${draft.id}/confirm`, {
         method: "POST",
       });
+      showStampToast(
+        "SUBMITTED",
+        "verified",
+        `Mock HRIS ref: ${confirmed.external_ref_id ?? draft.id}`
+      );
       onUpdated(confirmed);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Confirmation failed");
     } finally {
       setBusy(false);
+      setHoldProgress(0);
     }
+  }
+
+  function startHold() {
+    if (!isDraft || busy) return;
+    if (reduced) {
+      handleConfirm();
+      return;
+    }
+    holdStartRef.current = performance.now();
+    const tick = (now: number) => {
+      const pct = Math.min(1, (now - holdStartRef.current) / HOLD_MS);
+      setHoldProgress(pct);
+      if (pct >= 1) {
+        holdTimerRef.current = null;
+        handleConfirm();
+        return;
+      }
+      holdTimerRef.current = requestAnimationFrame(tick);
+    };
+    holdTimerRef.current = requestAnimationFrame(tick);
+  }
+
+  function cancelHold() {
+    if (holdTimerRef.current !== null) {
+      cancelAnimationFrame(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    setHoldProgress(0);
   }
 
   async function handleCancel() {
@@ -41,6 +90,7 @@ export function ActionDraftCard({ draft, onUpdated }: ActionDraftCardProps) {
       const cancelled = await apiFetch<ActionRequestRecord>(`/api/actions/${draft.id}/cancel`, {
         method: "POST",
       });
+      showStampToast("CANCELLED", "superseded", `Draft #${draft.id} discarded`);
       onUpdated(cancelled);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Cancel failed");
@@ -52,8 +102,14 @@ export function ActionDraftCard({ draft, onUpdated }: ActionDraftCardProps) {
   const label = draft.action_type.replace(/_/g, " ").toUpperCase();
 
   return (
-    <div
+    <motion.div
       className="paper-panel"
+      animate={
+        draft.status === "cancelled" && !reduced
+          ? { rotate: -0.7, opacity: 0.78 }
+          : { rotate: 0, opacity: 1 }
+      }
+      transition={SPRING_SNAPPY}
       style={{
         marginTop: "0.75rem",
         background: "var(--bg-inset)",
@@ -71,7 +127,7 @@ export function ActionDraftCard({ draft, onUpdated }: ActionDraftCardProps) {
             </span>
           )}
           <StampBadge
-            label={draft.status === "confirmed" ? "CONFIRMED · SUBMITTED" : draft.status.toUpperCase()}
+            label={draft.status === "confirmed" ? "SUBMITTED" : draft.status.toUpperCase()}
             variant={
               draft.status === "confirmed"
                 ? "verified"
@@ -162,15 +218,68 @@ export function ActionDraftCard({ draft, onUpdated }: ActionDraftCardProps) {
       {error && <p style={{ color: "var(--accent-terracotta)", fontSize: "0.82rem", marginBottom: 0 }}>{error}</p>}
 
       {isDraft && (
-        <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.75rem" }}>
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={handleConfirm}>
-            {busy ? "Submitting..." : "Confirm & Submit (Mock HRIS)"}
+        <div style={{ display: "flex", gap: "0.6rem", marginTop: "0.8rem", alignItems: "center", flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={busy}
+            onPointerDown={startHold}
+            onPointerUp={cancelHold}
+            onPointerLeave={cancelHold}
+            onKeyDown={(e) => {
+              if ((e.key === " " || e.key === "Enter") && !e.repeat) {
+                e.preventDefault();
+                startHold();
+              }
+            }}
+            onKeyUp={(e) => {
+              if (e.key === " " || e.key === "Enter") cancelHold();
+            }}
+            style={{ position: "relative", overflow: "hidden", minWidth: "210px", justifyContent: "center" }}
+          >
+            <span
+              aria-hidden="true"
+              style={{
+                position: "absolute",
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: `${holdProgress * 100}%`,
+                background: "rgba(255,255,255,0.22)",
+                pointerEvents: "none",
+              }}
+            />
+            <svg
+              width="24"
+              height="14"
+              viewBox="0 0 24 14"
+              aria-hidden="true"
+              style={{ position: "relative", zIndex: 1 }}
+            >
+              <path
+                d="M2 11 Q6 3 9 10 T16 7 T22 9"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeDasharray="36"
+                strokeDashoffset={36 * (1 - holdProgress)}
+              />
+            </svg>
+            <span style={{ position: "relative", zIndex: 1 }}>
+              {busy
+                ? "Submitting..."
+                : holdProgress > 0
+                ? "Signing..."
+                : "Hold to Sign & Submit"}
+            </span>
           </button>
+
           <button type="button" className="btn btn-danger" disabled={busy} onClick={handleCancel}>
             Cancel Draft
           </button>
         </div>
       )}
-    </div>
+    </motion.div>
   );
 }

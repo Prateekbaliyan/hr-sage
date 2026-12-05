@@ -627,6 +627,23 @@ textarea {
   border-color: var(--accent-terracotta);
 }
 
+/* Floating Demo / Presenter Panel */
+.demo-presenter-panel {
+  position: fixed;
+  bottom: 1.25rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(620px, calc(100vw - 2rem));
+  z-index: 950;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-hairline);
+  border-left: 3px solid var(--accent-primary);
+  border-radius: var(--radius-sm);
+  padding: 0.85rem 1.05rem;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+}
+
 .inbox-grid {
   display: grid;
   grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);

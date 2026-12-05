@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActionRequestRecord,
   apiFetch,
@@ -53,10 +53,18 @@ export function ChatDeskPage() {
   const [escalatedMsgIds, setEscalatedMsgIds] = useState<Record<number, number>>({});
   const [draftsById, setDraftsById] = useState<Record<number, ActionRequestRecord>>({});
   const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   // Editable employee context chips
   const [empType, setEmpType] = useState(user?.employment_type || "full_time");
   const [location, setLocation] = useState(user?.location || "Pune");
+
+  const empTypeRef = useRef(empType);
+  const locationRef = useRef(location);
+  const convRef = useRef<ConversationDetail | null>(activeConv);
+  empTypeRef.current = empType;
+  locationRef.current = location;
+  convRef.current = activeConv;
 
   async function loadConversations(selectId?: number) {
     const list = await apiFetch<ConversationHeader[]>("/api/chat/conversations");
@@ -86,6 +94,50 @@ export function ChatDeskPage() {
   useEffect(() => {
     loadConversations().catch((err) => setError(err instanceof Error ? err.message : "Failed to load desk"));
     loadMyDrafts().catch(() => {});
+  }, []);
+
+  // Listen for Demo Presenter runs, Command Palette asks, and keyboard shortcuts
+  useEffect(() => {
+    function onDemoStep(e: Event) {
+      const detail = (e as CustomEvent<{ question: string; contextOverride?: Record<string, string> | null }>).detail;
+      if (!detail?.question) return;
+      const nextType = detail.contextOverride?.employment_type ?? empTypeRef.current;
+      const nextLoc = detail.contextOverride?.location ?? locationRef.current;
+      setEmpType(nextType);
+      setLocation(nextLoc);
+      setQuestion(detail.question);
+      sendQuestion(detail.question, { employment_type: nextType, location: nextLoc });
+    }
+    function onAskQuestion(e: Event) {
+      const detail = (e as CustomEvent<{ question: string }>).detail;
+      if (!detail?.question) return;
+      setQuestion(detail.question);
+      sendQuestion(detail.question);
+    }
+    function onFocusChat() {
+      inputRef.current?.focus();
+    }
+    function onToggleTrace() {
+      const msgs = convRef.current?.messages ?? [];
+      const lastAssistant = [...msgs].reverse().find((m) => m.sender === "assistant");
+      if (lastAssistant) {
+        setExpandedTraceIds((prev) => ({
+          ...prev,
+          [lastAssistant.id]: !prev[lastAssistant.id],
+        }));
+      }
+    }
+
+    window.addEventListener("hr-sage:run-demo-step", onDemoStep);
+    window.addEventListener("hr-sage:ask-question", onAskQuestion);
+    window.addEventListener("hr-sage:focus-chat", onFocusChat);
+    window.addEventListener("hr-sage:toggle-trace", onToggleTrace);
+    return () => {
+      window.removeEventListener("hr-sage:run-demo-step", onDemoStep);
+      window.removeEventListener("hr-sage:ask-question", onAskQuestion);
+      window.removeEventListener("hr-sage:focus-chat", onFocusChat);
+      window.removeEventListener("hr-sage:toggle-trace", onToggleTrace);
+    };
   }, []);
 
   async function createNewConversation() {
@@ -502,6 +554,7 @@ export function ChatDeskPage() {
           style={{ marginTop: "1.25rem", maxWidth: "68ch", display: "flex", gap: "0.6rem" }}
         >
           <input
+            ref={inputRef}
             type="text"
             className="input-field"
             value={question}

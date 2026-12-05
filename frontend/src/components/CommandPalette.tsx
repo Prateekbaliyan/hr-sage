@@ -8,6 +8,7 @@ import {
   Keyboard,
   MessageSquare,
   Moon,
+  Presentation,
   Search,
   Sun,
 } from "lucide-react";
@@ -41,7 +42,7 @@ const ROUTES: PaletteRoute[] = [
 /** Global Cmd/Ctrl+K command palette to navigate, search policies, ask a question, or switch theme. */
 export function CommandPalette() {
   const { user } = useAuth();
-  const { commandOpen, setCommandOpen, theme, toggleTheme, setShortcutsOpen } = useUi();
+  const { commandOpen, setCommandOpen, theme, toggleTheme, setShortcutsOpen, demoMode, toggleDemoMode } = useUi();
   const navigate = useNavigate();
 
   const [search, setSearch] = useState("");
@@ -139,6 +140,16 @@ export function CommandPalette() {
             )}
 
             <Command.Group heading="Actions">
+              <Command.Item
+                value="toggle demo presenter mode scripted viva"
+                onSelect={() => {
+                  setCommandOpen(false);
+                  toggleDemoMode();
+                }}
+              >
+                <Presentation size={15} />
+                <span>{demoMode ? "Turn off Demo / Presenter mode" : "Turn on Demo / Presenter mode (10 steps)"}</span>
+              </Command.Item>
               <Command.Item
                 value="toggle theme paper night desk"
                 onSelect={() => {

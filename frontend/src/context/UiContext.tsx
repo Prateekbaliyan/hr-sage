@@ -12,6 +12,11 @@ interface UiContextValue {
   setShortcutsOpen: (open: boolean) => void;
   railCollapsed: boolean;
   setRailCollapsed: (v: boolean) => void;
+  demoMode: boolean;
+  setDemoMode: (v: boolean) => void;
+  toggleDemoMode: () => void;
+  demoStepIndex: number;
+  setDemoStepIndex: (idx: number) => void;
   navigateTo: (path: string) => void;
   registerNavigate: (fn: (path: string) => void) => void;
 }
@@ -46,8 +51,14 @@ export function UiProvider({ children }: { children: React.ReactNode }) {
   const [commandOpen, setCommandOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [railCollapsed, setRailCollapsed] = useState(false);
+  const [demoMode, setDemoMode] = useState(false);
+  const [demoStepIndex, setDemoStepIndex] = useState(0);
   const navRef = useRef<(path: string) => void>(() => {});
   const gPressedAtRef = useRef<number>(0);
+
+  const toggleDemoMode = useCallback(() => {
+    setDemoMode((prev) => !prev);
+  }, []);
 
   const registerNavigate = useCallback((fn: (path: string) => void) => {
     navRef.current = fn;
@@ -173,6 +184,11 @@ export function UiProvider({ children }: { children: React.ReactNode }) {
         setShortcutsOpen,
         railCollapsed,
         setRailCollapsed,
+        demoMode,
+        setDemoMode,
+        toggleDemoMode,
+        demoStepIndex,
+        setDemoStepIndex,
         navigateTo,
         registerNavigate,
       }}

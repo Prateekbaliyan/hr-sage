@@ -15,6 +15,7 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  Presentation,
   ScrollText,
   Search,
   SlidersHorizontal,
@@ -27,6 +28,7 @@ import { useAuth } from "../context/AuthContext";
 import { useUi } from "../context/UiContext";
 import { SPRING_SNAPPY, SPRING_SOFT } from "../styles/motion";
 import { CommandPalette } from "./CommandPalette";
+import { DemoPresenterPanel } from "./DemoPresenterPanel";
 import { ShortcutHelpModal } from "./ShortcutHelpModal";
 import { StampBadge } from "./StampBadge";
 
@@ -65,6 +67,8 @@ export function LayoutShell() {
     setShortcutsOpen,
     railCollapsed,
     setRailCollapsed,
+    demoMode,
+    toggleDemoMode,
     registerNavigate,
   } = useUi();
   const location = useLocation();
@@ -220,6 +224,17 @@ export function LayoutShell() {
 
           <button
             type="button"
+            className={`btn${demoMode ? " btn-primary" : ""}`}
+            style={{ padding: "0.32rem 0.65rem", fontSize: "0.8rem" }}
+            onClick={toggleDemoMode}
+            title="Toggle 10-step Viva / Presenter mode"
+          >
+            <Presentation size={14} />
+            <span>{demoMode ? "Demo On" : "Demo"}</span>
+          </button>
+
+          <button
+            type="button"
             className="btn"
             style={{ padding: "0.32rem 0.65rem", fontSize: "0.8rem" }}
             onClick={() => setCommandOpen(true)}
@@ -276,6 +291,7 @@ export function LayoutShell() {
 
       <CommandPalette />
       <ShortcutHelpModal />
+      <DemoPresenterPanel />
     </div>
   );
 }
