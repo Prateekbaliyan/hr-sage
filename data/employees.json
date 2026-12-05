@@ -1,0 +1,66 @@
+{
+  "KS-1042": {
+    "employee_id": "KS-1042",
+    "full_name": "Aarav Mehta",
+    "role": "employee",
+    "employment_type": "full_time",
+    "location": "Pune",
+    "job_title": "Senior Backend Engineer",
+    "manager_name": "Vikram Rao",
+    "join_date": "2024-03-18",
+    "leave_balances": {
+      "annual": 16,
+      "sick": 8,
+      "casual": 4
+    },
+    "synthetic": true
+  },
+  "KS-2089": {
+    "employee_id": "KS-2089",
+    "full_name": "Diya Sharma",
+    "role": "employee",
+    "employment_type": "intern",
+    "location": "Delhi",
+    "job_title": "Product Design Intern",
+    "manager_name": "Ananya Iyer",
+    "join_date": "2026-01-12",
+    "leave_balances": {
+      "annual": 0,
+      "sick": 2,
+      "casual": 3
+    },
+    "synthetic": true
+  },
+  "KS-0114": {
+    "employee_id": "KS-0114",
+    "full_name": "Meera Nair",
+    "role": "hr",
+    "employment_type": "full_time",
+    "location": "Pune",
+    "job_title": "People Operations Lead",
+    "manager_name": "VP People",
+    "join_date": "2022-06-01",
+    "leave_balances": {
+      "annual": 19,
+      "sick": 10,
+      "casual": 5
+    },
+    "synthetic": true
+  },
+  "KS-0007": {
+    "employee_id": "KS-0007",
+    "full_name": "Rohan Kulkarni",
+    "role": "admin",
+    "employment_type": "full_time",
+    "location": "Bengaluru",
+    "job_title": "HR Systems Administrator",
+    "manager_name": "CTO Office",
+    "join_date": "2021-11-10",
+    "leave_balances": {
+      "annual": 20,
+      "sick": 9,
+      "casual": 5
+    },
+    "synthetic": true
+  }
+}
