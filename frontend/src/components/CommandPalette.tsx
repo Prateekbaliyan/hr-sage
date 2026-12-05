@@ -3,6 +3,7 @@ import { Command } from "cmdk";
 import { useNavigate } from "react-router-dom";
 import {
   BookOpen,
+  Camera,
   FileSearch,
   FileText,
   Keyboard,
@@ -24,6 +25,7 @@ interface PaletteRoute {
 }
 
 const ROUTES: PaletteRoute[] = [
+  { to: "/home", label: "Home Overview", group: "Desk", roles: ["employee", "hr", "admin"] },
   { to: "/desk", label: "Chat Desk", group: "Desk", roles: ["employee", "hr", "admin"] },
   { to: "/requests", label: "My Requests", group: "Desk", roles: ["employee", "hr", "admin"] },
   { to: "/policies", label: "Policy Library", group: "Desk", roles: ["employee", "hr", "admin"] },
@@ -42,7 +44,7 @@ const ROUTES: PaletteRoute[] = [
 /** Global Cmd/Ctrl+K command palette to navigate, search policies, ask a question, or switch theme. */
 export function CommandPalette() {
   const { user } = useAuth();
-  const { commandOpen, setCommandOpen, theme, toggleTheme, setShortcutsOpen, demoMode, toggleDemoMode } = useUi();
+  const { commandOpen, setCommandOpen, theme, toggleTheme, setShortcutsOpen, demoMode, toggleDemoMode, screenshotMode, toggleScreenshotMode } = useUi();
   const navigate = useNavigate();
 
   const [search, setSearch] = useState("");
@@ -149,6 +151,16 @@ export function CommandPalette() {
               >
                 <Presentation size={15} />
                 <span>{demoMode ? "Turn off Demo / Presenter mode" : "Turn on Demo / Presenter mode (10 steps)"}</span>
+              </Command.Item>
+              <Command.Item
+                value="toggle screenshot mode report clean"
+                onSelect={() => {
+                  setCommandOpen(false);
+                  toggleScreenshotMode();
+                }}
+              >
+                <Camera size={15} />
+                <span>{screenshotMode ? "Exit Screenshot mode" : "Enter clean Screenshot mode"}</span>
               </Command.Item>
               <Command.Item
                 value="toggle theme paper night desk"

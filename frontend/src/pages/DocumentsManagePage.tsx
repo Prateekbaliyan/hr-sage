@@ -1,17 +1,28 @@
 import React, { useEffect, useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import { CheckCircle2, Download, GitCompare, ScanText, UploadCloud } from "lucide-react";
 import { apiFetch, DocumentUploadResult, fetchDocumentFile, PolicyDocument } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { showStampToast } from "../context/UiContext";
 import { DiffViewerModal } from "../components/DiffViewer";
+import { InkButton } from "../components/InkButton";
 import { OcrPreviewModal } from "../components/OcrPreviewModal";
+import { PaperSkeleton } from "../components/PaperSkeleton";
 import { StampBadge } from "../components/StampBadge";
+import { SPRING_SOFT } from "../styles/motion";
+
+const INGEST_STAGES = ["Upload", "Extract", "OCR", "Chunk", "Embed", "Index"];
 
 export function DocumentsManagePage({ heading = "Policy Upload & OCR Manager" }: { heading?: string }) {
   const { user } = useAuth();
+  const reduced = useReducedMotion();
+
   const [docs, setDocs] = useState<PolicyDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const [indexing, setIndexing] = useState(false);
 
   const [file, setFile] = useState<File | null>(null);
+  const [dragOverPage, setDragOverPage] = useState(false);
   const [title, setTitle] = useState("");
   const [domain, setDomain] = useState("benefits_reimbursement");
   const [versionLabel, setVersionLabel] = useState("v1");
@@ -20,6 +31,7 @@ export function DocumentsManagePage({ heading = "Policy Upload & OCR Manager" }:
   const [supersedePrev, setSupersedePrev] = useState(true);
 
   const [uploading, setUploading] = useState(false);
+  const [pipelineStage, setPipelineStage] = useState<number>(-1);
   const [uploadResult, setUploadResult] = useState<DocumentUploadResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [previewVersionId, setPreviewVersionId] = useState<number | null>(null);
@@ -27,6 +39,7 @@ export function DocumentsManagePage({ heading = "Policy Upload & OCR Manager" }:
 
   async function loadDocs() {
     setLoading(true);
+    setError(null);
     try {
       const list = await apiFetch<PolicyDocument[]>("/api/documents");
       setDocs(list);
@@ -41,15 +54,24 @@ export function DocumentsManagePage({ heading = "Policy Upload & OCR Manager" }:
     loadDocs();
   }, []);
 
+  function pickFile(picked: File | null) {
+    if (!picked) return;
+    setFile(picked);
+    if (!title.trim()) {
+      setTitle(picked.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " "));
+    }
+  }
+
   async function handleUpload(e: React.FormEvent) {
     e.preventDefault();
     if (!file) {
-      setError("Please select a PDF, DOCX, PNG, or JPG file.");
+      setError("Please drop or select a PDF, DOCX, PNG, or JPG file.");
       return;
     }
     setUploading(true);
     setError(null);
     setUploadResult(null);
+    setPipelineStage(0);
     try {
       const form = new FormData();
       form.append("file", file);
@@ -64,12 +86,25 @@ export function DocumentsManagePage({ heading = "Policy Upload & OCR Manager" }:
         method: "POST",
         body: form,
       });
+
+      // Step through completed real pipeline stages
+      for (let i = 1; i < INGEST_STAGES.length; i++) {
+        setPipelineStage(i);
+        if (!reduced) await new Promise((r) => setTimeout(r, 120));
+      }
+
       setUploadResult(res);
+      showStampToast(
+        res.low_ocr_warning ? "LOW OCR CONFIDENCE" : "INDEXED",
+        res.low_ocr_warning ? "escalated" : "verified",
+        `${res.title} (${res.version_label}) · ${res.chunk_count} chunks`
+      );
       setTitle("");
       setFile(null);
       await loadDocs();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
+      setPipelineStage(-1);
     } finally {
       setUploading(false);
     }
@@ -79,7 +114,10 @@ export function DocumentsManagePage({ heading = "Policy Upload & OCR Manager" }:
     setIndexing(true);
     setError(null);
     try {
-      await apiFetch("/api/documents/index-pending", { method: "POST" });
+      const res = await apiFetch<{ indexed_versions: number }>("/api/documents/index-pending", {
+        method: "POST",
+      });
+      showStampToast("INDEX SYNCED", "verified", `Indexed ${res.indexed_versions} pending version(s)`);
       await loadDocs();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Indexing failed");
@@ -95,6 +133,7 @@ export function DocumentsManagePage({ heading = "Policy Upload & OCR Manager" }:
         method: "PATCH",
         body: JSON.stringify({ status: nextStatus }),
       });
+      showStampToast(nextStatus.toUpperCase(), nextStatus === "active" ? "verified" : "superseded");
       await loadDocs();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update version status");
@@ -102,12 +141,50 @@ export function DocumentsManagePage({ heading = "Policy Upload & OCR Manager" }:
   }
 
   return (
-    <div>
+    <div
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragOverPage(true);
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setDragOverPage(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragOverPage(false);
+        const dropped = e.dataTransfer.files?.[0] ?? null;
+        pickFile(dropped);
+      }}
+      style={{ position: "relative" }}
+    >
+      {dragOverPage && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 1100,
+            background: "color-mix(in srgb, var(--accent-primary) 16%, rgba(20,22,24,0.35))",
+            border: "3px dashed var(--accent-primary)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            pointerEvents: "none",
+          }}
+        >
+          <div className="paper-panel" style={{ padding: "1.5rem 2rem", textAlign: "center" }}>
+            <UploadCloud size={32} style={{ color: "var(--accent-primary)" }} />
+            <div style={{ fontWeight: 600, fontSize: "1.1rem", marginTop: "0.4rem" }}>
+              Drop policy PDF, DOCX, or scan image to stage upload
+            </div>
+          </div>
+        </div>
+      )}
+
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: "0.75rem" }}>
         <div>
           <h1 style={{ fontSize: "1.75rem" }}>{heading}</h1>
           <p style={{ color: "var(--ink-muted)", marginTop: "0.2rem" }}>
-            Upload PDF, scanned PDF, mixed PDF, DOCX, or image circulars. Scanned pages are OCR&apos;d automatically.
+            Drag a file anywhere on this page or select one below. Scanned pages trigger per-page OCR automatically.
           </p>
         </div>
         <button type="button" className="btn" onClick={handleIndexPending} disabled={indexing}>
@@ -118,14 +195,39 @@ export function DocumentsManagePage({ heading = "Policy Upload & OCR Manager" }:
       <hr className="ledger-rule" />
 
       <form onSubmit={handleUpload} className="paper-panel" style={{ marginBottom: "1.5rem" }}>
-        <h2 style={{ fontSize: "1.15rem", marginBottom: "0.8rem" }}>Upload New Policy or Version</h2>
         <div
           style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
-            gap: "0.85rem",
+            border: "2px dashed var(--border-hairline)",
+            borderRadius: "var(--radius-sm)",
+            padding: "1rem",
+            background: "var(--bg-paper)",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: "0.75rem",
+            marginBottom: "1rem",
           }}
         >
+          <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
+            <UploadCloud size={22} style={{ color: "var(--accent-primary)" }} />
+            <div>
+              <div style={{ fontWeight: 600, fontSize: "0.92rem" }}>
+                {file ? `Staged: ${file.name}` : "Drop PDF / DOCX / PNG / JPG here"}
+              </div>
+              <div className="font-mono" style={{ fontSize: "0.72rem", color: "var(--ink-muted)" }}>
+                Automatic text vs scanned-page detection + Chroma &amp; BM25 indexing
+              </div>
+            </div>
+          </div>
+          <input
+            type="file"
+            accept=".pdf,.docx,.png,.jpg,.jpeg"
+            onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
+          />
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "0.85rem" }}>
           <div>
             <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 500, marginBottom: "0.25rem" }}>
               Document Title
@@ -190,17 +292,6 @@ export function DocumentsManagePage({ heading = "Policy Upload & OCR Manager" }:
               {user?.role === "admin" && <option value="admin_only">Admin Only</option>}
             </select>
           </div>
-
-          <div>
-            <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 500, marginBottom: "0.25rem" }}>
-              Policy File (PDF / DOCX / PNG / JPG)
-            </label>
-            <input
-              type="file"
-              accept=".pdf,.docx,.png,.jpg,.jpeg"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            />
-          </div>
         </div>
 
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem", marginTop: "0.95rem" }}>
@@ -212,64 +303,103 @@ export function DocumentsManagePage({ heading = "Policy Upload & OCR Manager" }:
             />
             Supersede previous active version with same title
           </label>
-          <button type="submit" className="btn btn-primary" disabled={uploading}>
-            {uploading ? "Extracting & Indexing..." : "Upload & Index"}
-          </button>
+          <InkButton type="submit" variant="primary" magnetic disabled={uploading}>
+            {uploading ? "Processing pipeline..." : "Upload & Index"}
+          </InkButton>
         </div>
+
+        {/* Live Ingestion Pipeline Stepper */}
+        {(uploading || uploadResult) && (
+          <div style={{ marginTop: "1rem", padding: "0.85rem", background: "var(--bg-inset)", borderRadius: "var(--radius-sm)" }}>
+            <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap", alignItems: "center" }}>
+              {INGEST_STAGES.map((stage, idx) => {
+                const isOcrSkipped = stage === "OCR" && uploadResult && !uploadResult.has_ocr;
+                const done = pipelineStage >= idx;
+                return (
+                  <div
+                    key={stage}
+                    className="font-mono"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "0.3rem",
+                      padding: "0.24rem 0.55rem",
+                      fontSize: "0.73rem",
+                      border: `1px solid ${done ? "var(--accent-primary)" : "var(--border-hairline)"}`,
+                      borderRadius: "3px",
+                      color: isOcrSkipped
+                        ? "var(--ink-muted)"
+                        : done
+                        ? "var(--accent-primary)"
+                        : "var(--ink-muted)",
+                      background: "var(--bg-surface)",
+                    }}
+                  >
+                    {done && <CheckCircle2 size={12} />}
+                    <span>{isOcrSkipped ? "OCR (skipped)" : stage}</span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {uploadResult && (
+              <div style={{ marginTop: "0.75rem" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
+                  <strong>
+                    Indexed {uploadResult.title} ({uploadResult.version_label}) — {uploadResult.chunk_count} chunks
+                  </strong>
+                  {uploadResult.has_ocr ? (
+                    <StampBadge
+                      label={`SCANNED · OCR ${uploadResult.avg_ocr_confidence ?? 0}%`}
+                      variant={uploadResult.low_ocr_warning ? "escalated" : "ocr"}
+                    />
+                  ) : (
+                    <StampBadge label="NATIVE TEXT" variant="verified" />
+                  )}
+                </div>
+
+                {/* Page thumbnail strip */}
+                <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap", marginTop: "0.55rem" }}>
+                  {uploadResult.ocr_pages.map((p) => (
+                    <div
+                      key={p.page_number}
+                      className="font-mono"
+                      style={{
+                        padding: "0.35rem 0.55rem",
+                        fontSize: "0.72rem",
+                        background: "var(--bg-paper)",
+                        border: `1px solid ${p.ocr ? "var(--accent-mustard)" : "var(--border-hairline)"}`,
+                        borderRadius: "2px",
+                      }}
+                    >
+                      p.{p.page_number}: {p.ocr ? `OCR ${p.ocr_confidence}%` : "Text"} ({p.char_count}c)
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {error && (
           <p role="alert" style={{ color: "var(--accent-terracotta)", marginTop: "0.75rem", marginBottom: 0 }}>
             {error}
           </p>
         )}
-
-        {uploadResult && (
-          <div
-            style={{
-              marginTop: "1rem",
-              padding: "0.85rem",
-              background: "var(--bg-inset)",
-              border: "1px solid var(--border-hairline)",
-              borderRadius: "var(--radius-sm)",
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
-              <strong>
-                Indexed {uploadResult.title} ({uploadResult.version_label}) — {uploadResult.chunk_count} chunks
-              </strong>
-              <div style={{ display: "flex", gap: "0.4rem" }}>
-                {uploadResult.has_ocr ? (
-                  <StampBadge
-                    label={`SCANNED · OCR ${uploadResult.avg_ocr_confidence ?? 0}%`}
-                    variant={uploadResult.low_ocr_warning ? "escalated" : "ocr"}
-                  />
-                ) : (
-                  <StampBadge label="NATIVE TEXT" variant="verified" />
-                )}
-              </div>
-            </div>
-            {uploadResult.low_ocr_warning && (
-              <p style={{ color: "var(--accent-terracotta)", fontSize: "0.86rem", marginTop: "0.4rem", marginBottom: 0 }}>
-                Warning: Average OCR confidence is low. Inspect pages or re-run OCR at higher DPI.
-              </p>
-            )}
-            <div style={{ marginTop: "0.55rem", fontSize: "0.8rem" }} className="font-mono">
-              {uploadResult.ocr_pages.map((p) => (
-                <div key={p.page_number}>
-                  Page {p.page_number}: {p.ocr ? `OCR (${p.ocr_confidence}%, ${p.ocr_engine})` : "Native text"} · {p.char_count} chars
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
       </form>
 
       {loading ? (
-        <p style={{ color: "var(--ink-muted)" }}>Loading catalog...</p>
+        <PaperSkeleton lines={5} />
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: "0.9rem" }}>
           {docs.map((doc) => (
-            <div key={doc.id} className="paper-panel">
+            <motion.div
+              key={doc.id}
+              initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={SPRING_SOFT}
+              className="paper-panel"
+            >
               <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
                 <div>
                   <h2 style={{ fontSize: "1.12rem" }}>{doc.title}</h2>
@@ -305,45 +435,54 @@ export function DocumentsManagePage({ heading = "Policy Upload & OCR Manager" }:
                       {v.has_ocr && (
                         <StampBadge
                           label={`SCANNED · OCR${v.avg_ocr_confidence !== null ? ` ${v.avg_ocr_confidence}%` : ""}`}
-                          variant="ocr"
+                          variant={
+                            v.avg_ocr_confidence !== null && v.avg_ocr_confidence < 70
+                              ? "escalated"
+                              : "ocr"
+                          }
+                          slam={false}
                         />
                       )}
                       <StampBadge
                         label={v.status.toUpperCase()}
                         variant={v.status === "active" ? "verified" : "superseded"}
+                        slam={false}
                       />
                       <button
                         type="button"
                         className="btn"
-                        style={{ padding: "0.28rem 0.6rem", fontSize: "0.78rem" }}
+                        style={{ padding: "0.26rem 0.55rem", fontSize: "0.76rem" }}
                         onClick={() =>
                           fetchDocumentFile(v.id, v.file_name, false).catch((err) =>
                             setError(err instanceof Error ? err.message : "Download failed")
                           )
                         }
                       >
-                        Download
+                        <Download size={13} />
+                        <span>Download</span>
                       </button>
                       <button
                         type="button"
                         className="btn"
-                        style={{ padding: "0.28rem 0.6rem", fontSize: "0.78rem" }}
+                        style={{ padding: "0.26rem 0.55rem", fontSize: "0.76rem" }}
                         onClick={() => setPreviewVersionId(v.id)}
                       >
-                        Inspect / OCR
+                        <ScanText size={13} />
+                        <span>Inspect / OCR</span>
                       </button>
                       <button
                         type="button"
                         className="btn"
-                        style={{ padding: "0.28rem 0.6rem", fontSize: "0.78rem" }}
+                        style={{ padding: "0.26rem 0.55rem", fontSize: "0.76rem" }}
                         onClick={() => setDiffVersionId(v.id)}
                       >
-                        Change Diff
+                        <GitCompare size={13} />
+                        <span>Change Diff</span>
                       </button>
                       <button
                         type="button"
                         className="btn"
-                        style={{ padding: "0.28rem 0.6rem", fontSize: "0.78rem" }}
+                        style={{ padding: "0.26rem 0.55rem", fontSize: "0.76rem" }}
                         onClick={() => handleToggleStatus(v.id, v.status)}
                       >
                         {v.status === "active" ? "Supersede" : "Activate"}
@@ -352,7 +491,7 @@ export function DocumentsManagePage({ heading = "Policy Upload & OCR Manager" }:
                   </div>
                 ))}
               </div>
-            </div>
+            </motion.div>
           ))}
         </div>
       )}

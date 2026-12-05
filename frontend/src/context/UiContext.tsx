@@ -17,6 +17,9 @@ interface UiContextValue {
   toggleDemoMode: () => void;
   demoStepIndex: number;
   setDemoStepIndex: (idx: number) => void;
+  screenshotMode: boolean;
+  setScreenshotMode: (v: boolean) => void;
+  toggleScreenshotMode: () => void;
   navigateTo: (path: string) => void;
   registerNavigate: (fn: (path: string) => void) => void;
 }
@@ -53,12 +56,25 @@ export function UiProvider({ children }: { children: React.ReactNode }) {
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
   const [demoStepIndex, setDemoStepIndex] = useState(0);
+  const [screenshotMode, setScreenshotMode] = useState(false);
   const navRef = useRef<(path: string) => void>(() => {});
   const gPressedAtRef = useRef<number>(0);
 
   const toggleDemoMode = useCallback(() => {
     setDemoMode((prev) => !prev);
   }, []);
+
+  const toggleScreenshotMode = useCallback(() => {
+    setScreenshotMode((prev) => !prev);
+  }, []);
+
+  useEffect(() => {
+    if (screenshotMode) {
+      document.documentElement.setAttribute("data-screenshot", "true");
+    } else {
+      document.documentElement.removeAttribute("data-screenshot");
+    }
+  }, [screenshotMode]);
 
   const registerNavigate = useCallback((fn: (path: string) => void) => {
     navRef.current = fn;
@@ -189,6 +205,9 @@ export function UiProvider({ children }: { children: React.ReactNode }) {
         toggleDemoMode,
         demoStepIndex,
         setDemoStepIndex,
+        screenshotMode,
+        setScreenshotMode,
+        toggleScreenshotMode,
         navigateTo,
         registerNavigate,
       }}

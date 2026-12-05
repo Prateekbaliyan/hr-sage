@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import { CitationItem } from "../api/client";
+import { SPRING_SOFT } from "../styles/motion";
 import { StampBadge } from "./StampBadge";
 
 interface EvidenceDrawerProps {
@@ -8,7 +10,7 @@ interface EvidenceDrawerProps {
   onClose?: () => void;
 }
 
-function renderHighlightedPassage(passage: string, highlight: string) {
+function renderHighlightedPassage(passage: string, highlight: string, reduced: boolean | null) {
   if (!highlight) return passage;
   const idx = passage.indexOf(highlight);
   if (idx === -1) {
@@ -22,15 +24,23 @@ function renderHighlightedPassage(passage: string, highlight: string) {
   return (
     <>
       {passage.slice(0, idx)}
-      <mark className="marker-highlight">{highlight}</mark>
+      <motion.mark
+        className="marker-highlight"
+        initial={reduced ? undefined : { opacity: 0.4 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.45 }}
+      >
+        {highlight}
+      </motion.mark>
       {passage.slice(idx + highlight.length)}
     </>
   );
 }
 
-/** Right-hand Evidence Passport card slip with perforated edge aesthetic (Section 9.1 & 13). */
+/** Right-hand Evidence Passport card slip with page-flip entrance and perforated edge. */
 export function EvidenceDrawer({ citations, activeChunkId, onClose }: EvidenceDrawerProps) {
   const cardRefs = useRef<Record<string, HTMLElement | null>>({});
+  const reduced = useReducedMotion();
 
   useEffect(() => {
     if (activeChunkId && cardRefs.current[activeChunkId]) {
@@ -39,8 +49,11 @@ export function EvidenceDrawer({ citations, activeChunkId, onClose }: EvidenceDr
   }, [activeChunkId]);
 
   return (
-    <aside
+    <motion.aside
       aria-label="Evidence Passport"
+      initial={reduced ? { opacity: 0 } : { opacity: 0, rotateY: -6, x: 14 }}
+      animate={{ opacity: 1, rotateY: 0, x: 0 }}
+      transition={SPRING_SOFT}
       style={{
         background: "var(--bg-surface)",
         border: "1px solid var(--border-hairline)",
@@ -53,6 +66,7 @@ export function EvidenceDrawer({ citations, activeChunkId, onClose }: EvidenceDr
         flex: 1,
         minHeight: 0,
         overflowY: "auto",
+        transformOrigin: "left center",
       }}
     >
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -78,11 +92,14 @@ export function EvidenceDrawer({ citations, activeChunkId, onClose }: EvidenceDr
         citations.map((cit, idx) => {
           const isActive = cit.chunk_id === activeChunkId;
           return (
-            <article
+            <motion.article
               key={`${cit.chunk_id}-${idx}`}
               ref={(el) => {
                 cardRefs.current[cit.chunk_id] = el;
               }}
+              initial={reduced ? { opacity: 0 } : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ ...SPRING_SOFT, delay: idx * 0.05 }}
               style={{
                 background: "var(--bg-paper)",
                 border: isActive
@@ -103,14 +120,16 @@ export function EvidenceDrawer({ citations, activeChunkId, onClose }: EvidenceDr
                   <StampBadge
                     label={cit.source_type === "External" ? "EXTERNAL SOURCE" : "INTERNAL"}
                     variant={cit.source_type === "External" ? "external" : "verified"}
+                    slam={false}
                   />
                   {cit.ocr && (
                     <StampBadge
                       label={`SCANNED · OCR ${cit.ocr_confidence !== null ? `${cit.ocr_confidence}%` : ""}`}
                       variant={cit.ocr_confidence !== null && cit.ocr_confidence < 70 ? "escalated" : "ocr"}
+                      slam={false}
                     />
                   )}
-                  {cit.status === "superseded" && <StampBadge label="SUPERSEDED" variant="superseded" />}
+                  {cit.status === "superseded" && <StampBadge label="SUPERSEDED" variant="superseded" slam={false} />}
                 </div>
               </div>
 
@@ -118,8 +137,12 @@ export function EvidenceDrawer({ citations, activeChunkId, onClose }: EvidenceDr
                 {cit.version} · {cit.section} · p.{cit.page} · eff. {cit.effective_date} · suff {(cit.sufficiency_score * 100).toFixed(0)}%
               </div>
 
-              <p style={{ fontSize: "0.86rem", marginTop: "0.55rem", marginBottom: 0, lineHeight: 1.5 }}>
-                {renderHighlightedPassage(cit.passage, cit.highlighted_sentence)}
+              <span className="handwritten-note" style={{ marginTop: "0.25rem" }}>
+                from {cit.version}, eff. {cit.effective_date}
+              </span>
+
+              <p style={{ fontSize: "0.86rem", marginTop: "0.45rem", marginBottom: 0, lineHeight: 1.5 }}>
+                {renderHighlightedPassage(cit.passage, cit.highlighted_sentence, reduced)}
               </p>
 
               {cit.url && (
@@ -129,10 +152,10 @@ export function EvidenceDrawer({ citations, activeChunkId, onClose }: EvidenceDr
                   </a>
                 </div>
               )}
-            </article>
+            </motion.article>
           );
         })
       )}
-    </aside>
+    </motion.aside>
   );
 }

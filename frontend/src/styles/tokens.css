@@ -627,6 +627,20 @@ textarea {
   border-color: var(--accent-terracotta);
 }
 
+/* Interactive Architecture layout */
+.arch-layout-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (max-width: 980px) {
+  .arch-layout-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Floating Demo / Presenter Panel */
 .demo-presenter-panel {
   position: fixed;
@@ -642,6 +656,113 @@ textarea {
   border-radius: var(--radius-sm);
   padding: 0.85rem 1.05rem;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+}
+
+/* Screenshot mode: hide dev/debug pills, shortcut hints, toasts, and presenter overlay */
+[data-screenshot="true"] .screenshot-hide,
+[data-screenshot="true"] .kbd-hint,
+[data-screenshot="true"] .demo-presenter-panel,
+[data-screenshot="true"] [data-sonner-toaster] {
+  display: none !important;
+}
+
+/* Cursor peek Evidence tooltip */
+.evidence-peek-tooltip {
+  position: fixed;
+  z-index: 1100;
+  width: 300px;
+  pointer-events: none;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-hairline);
+  border-left: 3px solid var(--accent-mustard);
+  border-radius: var(--radius-sm);
+  padding: 0.65rem 0.75rem;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.14);
+}
+
+/* Sticky notes empty desk */
+.sticky-note-card {
+  background: color-mix(in srgb, var(--accent-mustard) 16%, var(--bg-surface));
+  border: 1px solid var(--border-hairline);
+  border-top: 3px solid var(--accent-mustard);
+  border-radius: 2px;
+  padding: 0.65rem 0.75rem;
+  text-align: left;
+  cursor: grab;
+  font-size: 0.82rem;
+  color: var(--ink-primary);
+}
+
+.sticky-note-card:active {
+  cursor: grabbing;
+}
+
+/* 3-Pane OCR Inspector */
+.ocr-three-pane {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.85rem;
+  align-items: start;
+}
+
+.ocr-thumb-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+@media (max-width: 920px) {
+  .ocr-three-pane {
+    grid-template-columns: 1fr;
+  }
+  .ocr-thumb-rail {
+    flex-direction: row;
+    overflow-x: auto;
+    max-height: none;
+  }
+}
+
+/* Clean one-page Case File printing in light theme */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #1c1f24 !important;
+  }
+  body::before {
+    display: none !important;
+  }
+  .desk-rail,
+  .desk-topbar,
+  .desk-footer,
+  .demo-presenter-panel,
+  .no-print,
+  [data-sonner-toaster] {
+    display: none !important;
+  }
+  .desk-shell {
+    display: block !important;
+  }
+  .desk-main {
+    padding: 0 !important;
+  }
+  .case-export-backdrop {
+    position: static !important;
+    background: transparent !important;
+    padding: 0 !important;
+  }
+  .case-export-sheet {
+    max-width: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #1c1f24 !important;
+    padding: 0 !important;
+  }
 }
 
 .inbox-grid {
@@ -674,20 +795,7 @@ textarea {
 }
 
 @media (max-width: 1020px) {
-  .inbox-grid {
-  display: grid;
-  grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
-  gap: 1.25rem;
-  align-items: start;
-}
-
-@media (max-width: 980px) {
-  .inbox-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.chat-desk-grid {
+  .chat-desk-grid {
     grid-template-columns: 1fr;
   }
   .chat-evidence-col {
@@ -696,5 +804,52 @@ textarea {
     overflow: visible;
     border-top: 2px dashed var(--border-hairline);
     padding-top: 1rem;
+  }
+}
+
+/* Mobile & small tablet responsiveness (375px & 768px) */
+@media (max-width: 768px) {
+  html,
+  body {
+    overflow-x: clip;
+  }
+  .desk-main {
+    padding: 1rem 0.85rem;
+  }
+  .desk-topbar {
+    padding: 0.55rem 0.85rem;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .desk-nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 0.25rem;
+    -webkit-overflow-scrolling: touch;
+  }
+  .desk-nav-link {
+    white-space: nowrap;
+    min-height: 40px;
+  }
+  .btn,
+  .input-field {
+    min-height: 40px;
+  }
+  .paper-panel {
+    padding: 0.9rem 0.95rem;
+  }
+  .demo-presenter-panel {
+    bottom: 0.5rem;
+    width: calc(100vw - 1rem);
+    padding: 0.7rem 0.85rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .desk-topbar {
+    font-size: 0.8rem;
+  }
+  .lanyard-grid {
+    grid-template-columns: 1fr;
   }
 }

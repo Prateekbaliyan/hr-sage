@@ -4,10 +4,12 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   BarChart3,
   BookOpen,
+  Camera,
   ClipboardList,
   Compass,
   Files,
   FlaskConical,
+  Home,
   Inbox,
   Info,
   LogOut,
@@ -41,6 +43,7 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
+  { to: "/home", label: "Home Overview", group: "Desk", roles: ["employee", "hr", "admin"], icon: Home },
   { to: "/desk", label: "Chat Desk", group: "Desk", roles: ["employee", "hr", "admin"], icon: MessageSquare },
   { to: "/requests", label: "My Requests", group: "Desk", roles: ["employee", "hr", "admin"], icon: ClipboardList },
   { to: "/policies", label: "Policy Library", group: "Desk", roles: ["employee", "hr", "admin"], icon: BookOpen },
@@ -69,6 +72,8 @@ export function LayoutShell() {
     setRailCollapsed,
     demoMode,
     toggleDemoMode,
+    screenshotMode,
+    toggleScreenshotMode,
     registerNavigate,
   } = useUi();
   const location = useLocation();
@@ -194,7 +199,7 @@ export function LayoutShell() {
 
         <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>
           <span
-            className="font-mono"
+            className="font-mono screenshot-hide"
             title="Backend API live status"
             style={{
               display: "inline-flex",
@@ -224,7 +229,7 @@ export function LayoutShell() {
 
           <button
             type="button"
-            className={`btn${demoMode ? " btn-primary" : ""}`}
+            className={`btn screenshot-hide${demoMode ? " btn-primary" : ""}`}
             style={{ padding: "0.32rem 0.65rem", fontSize: "0.8rem" }}
             onClick={toggleDemoMode}
             title="Toggle 10-step Viva / Presenter mode"
@@ -235,7 +240,18 @@ export function LayoutShell() {
 
           <button
             type="button"
-            className="btn"
+            className={`btn${screenshotMode ? " btn-primary" : ""}`}
+            style={{ padding: "0.32rem 0.65rem", fontSize: "0.8rem" }}
+            onClick={toggleScreenshotMode}
+            title="Toggle clean Screenshot mode for report captures"
+          >
+            <Camera size={14} />
+            <span>{screenshotMode ? "Exit Shot" : "Shot"}</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn screenshot-hide"
             style={{ padding: "0.32rem 0.65rem", fontSize: "0.8rem" }}
             onClick={() => setCommandOpen(true)}
           >
@@ -246,7 +262,7 @@ export function LayoutShell() {
 
           <button
             type="button"
-            className="btn"
+            className="btn screenshot-hide"
             aria-label="Keyboard shortcuts"
             style={{ padding: "0.32rem 0.55rem", fontSize: "0.8rem" }}
             onClick={() => setShortcutsOpen(true)}

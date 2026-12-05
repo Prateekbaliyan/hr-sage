@@ -1,6 +1,15 @@
 import React, { useState } from "react";
+import { Compass, RefreshCw } from "lucide-react";
 import { apiFetch, RetrievalDebugResponse } from "../api/client";
+import { InkButton } from "../components/InkButton";
+import { PaperSkeleton } from "../components/PaperSkeleton";
 import { StampBadge } from "../components/StampBadge";
+
+const SAMPLE_QUERIES = [
+  "What is the airport cab reimbursement cap?",
+  "How does annual shutdown impact accrued PTO?",
+  "Ergonomic chair stipend reimbursement rules",
+];
 
 export function RetrievalDebugPage() {
   const [query, setQuery] = useState("What is the airport cab reimbursement cap?");
@@ -11,8 +20,7 @@ export function RetrievalDebugPage() {
   const [result, setResult] = useState<RetrievalDebugResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function handleSearch(e: React.FormEvent) {
-    e.preventDefault();
+  async function runSearch(overrideIncludeSuperseded?: boolean) {
     setLoading(true);
     setError(null);
     try {
@@ -21,21 +29,29 @@ export function RetrievalDebugPage() {
         body: JSON.stringify({
           query,
           domain: domain || null,
-          include_superseded: includeSuperseded,
+          include_superseded: overrideIncludeSuperseded ?? includeSuperseded,
           top_k: topK,
         }),
       });
       setResult(res);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Retrieval failed");
+    } catch {
+      setError("Retrieval search could not complete right now. Please try again.");
     } finally {
       setLoading(false);
     }
   }
 
+  async function handleSearch(e: React.FormEvent) {
+    e.preventDefault();
+    await runSearch();
+  }
+
   return (
     <div>
-      <h1 style={{ fontSize: "1.75rem" }}>Retrieval Debug</h1>
+      <h1 style={{ fontSize: "1.75rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
+        <Compass size={21} aria-hidden="true" style={{ color: "var(--accent-primary)" }} />
+        <span>Retrieval Debug</span>
+      </h1>
       <p style={{ color: "var(--ink-muted)", marginTop: "0.2rem" }}>
         Inspect hybrid BM25 + Chroma semantic passages merged with Reciprocal Rank Fusion (RRF),
         filtered by your account&apos;s RBAC access level.
@@ -84,24 +100,90 @@ export function RetrievalDebugPage() {
               onChange={(e) => setTopK(Number(e.target.value))}
             />
           </div>
-          <button type="submit" className="btn btn-primary" disabled={loading}>
+          <InkButton variant="primary" type="submit" disabled={loading}>
             {loading ? "Searching..." : "Run Hybrid Search"}
-          </button>
+          </InkButton>
         </div>
 
-        <label style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", marginTop: "0.75rem", fontSize: "0.84rem" }}>
-          <input
-            type="checkbox"
-            checked={includeSuperseded}
-            onChange={(e) => setIncludeSuperseded(e.target.checked)}
-          />
-          Include superseded versions (active versions still receive RRF preference)
-        </label>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.65rem", marginTop: "0.75rem" }}>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", fontSize: "0.84rem" }}>
+            <input
+              type="checkbox"
+              checked={includeSuperseded}
+              onChange={(e) => setIncludeSuperseded(e.target.checked)}
+            />
+            Include superseded versions (active versions still receive RRF preference)
+          </label>
+          <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
+            {SAMPLE_QUERIES.map((sq) => (
+              <button
+                key={sq}
+                type="button"
+                className="btn"
+                style={{ fontSize: "0.73rem", padding: "0.18rem 0.5rem" }}
+                onClick={() => setQuery(sq)}
+              >
+                {sq}
+              </button>
+            ))}
+          </div>
+        </div>
       </form>
 
-      {error && <p style={{ color: "var(--accent-terracotta)" }}>{error}</p>}
+      {error && (
+        <div
+          className="paper-panel"
+          role="alert"
+          style={{
+            borderColor: "var(--accent-terracotta)",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "0.75rem",
+            marginBottom: "1rem",
+          }}
+        >
+          <span style={{ color: "var(--accent-terracotta)" }}>{error}</span>
+          <InkButton type="button" onClick={() => runSearch()}>
+            <RefreshCw size={14} aria-hidden="true" />
+            Retry
+          </InkButton>
+        </div>
+      )}
 
-      {result && (
+      {loading && <PaperSkeleton lines={5} />}
+
+      {!loading && !result && !error && (
+        <div className="paper-panel" style={{ padding: "1.4rem", textAlign: "center" }}>
+          <p style={{ color: "var(--ink-muted)", marginBottom: "0.75rem" }}>
+            Enter a question or pick one of the preset queries above to inspect raw BM25, vector, and RRF scores.
+          </p>
+          <InkButton variant="primary" type="button" onClick={() => runSearch()}>
+            Run Sample Query
+          </InkButton>
+        </div>
+      )}
+
+      {!loading && result && result.hits.length === 0 && (
+        <div className="paper-panel" style={{ padding: "1.4rem", textAlign: "center" }}>
+          <p style={{ color: "var(--ink-muted)", marginBottom: "0.75rem" }}>
+            No policy chunks matched &ldquo;{result.query}&rdquo; in {domain || "all domains"}.
+          </p>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setDomain("");
+              setIncludeSuperseded(true);
+              runSearch(true);
+            }}
+          >
+            Search All Domains + Superseded
+          </button>
+        </div>
+      )}
+
+      {!loading && result && result.hits.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
           <div className="font-mono" style={{ fontSize: "0.8rem", color: "var(--ink-muted)" }}>
             Returned {result.total_hits} passages for &ldquo;{result.query}&rdquo;

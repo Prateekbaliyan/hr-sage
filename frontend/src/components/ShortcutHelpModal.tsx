@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useUi } from "../context/UiContext";
 import { SPRING_SNAPPY } from "../styles/motion";
@@ -14,6 +15,15 @@ const SHORTCUTS = [
 export function ShortcutHelpModal() {
   const { shortcutsOpen, setShortcutsOpen } = useUi();
   const reduced = useReducedMotion();
+
+  useEffect(() => {
+    if (!shortcutsOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShortcutsOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [shortcutsOpen, setShortcutsOpen]);
 
   return (
     <AnimatePresence>
