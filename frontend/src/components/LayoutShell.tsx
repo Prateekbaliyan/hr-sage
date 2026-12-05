@@ -1,98 +1,269 @@
-import { useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import {
+  BarChart3,
+  BookOpen,
+  ClipboardList,
+  Compass,
+  Files,
+  FlaskConical,
+  Inbox,
+  Info,
+  LogOut,
+  MessageSquare,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  ScrollText,
+  Search,
+  SlidersHorizontal,
+  Sun,
+  Upload,
+  Users,
+} from "lucide-react";
+import { apiFetch } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { useUi } from "../context/UiContext";
+import { SPRING_SNAPPY, SPRING_SOFT } from "../styles/motion";
+import { CommandPalette } from "./CommandPalette";
+import { ShortcutHelpModal } from "./ShortcutHelpModal";
+import { StampBadge } from "./StampBadge";
 
 interface NavItem {
   to: string;
   label: string;
+  group: "Desk" | "HR Workflows" | "Administration" | "Reference";
   roles: Array<"employee" | "hr" | "admin">;
+  icon: React.ComponentType<{ size?: number }>;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: "/desk", label: "Chat Desk", roles: ["employee", "hr", "admin"] },
-  { to: "/requests", label: "My Requests", roles: ["employee", "hr", "admin"] },
-  { to: "/policies", label: "Policy Library", roles: ["employee", "hr", "admin"] },
-  { to: "/debug", label: "Retrieval Debug", roles: ["employee", "hr", "admin"] },
-  { to: "/hr/inbox", label: "Escalation Inbox", roles: ["hr", "admin"] },
-  { to: "/hr/insights", label: "FAQ Insights", roles: ["hr", "admin"] },
-  { to: "/hr/upload", label: "Policy Upload & Diff", roles: ["hr", "admin"] },
-  { to: "/admin/documents", label: "Documents & OCR", roles: ["admin"] },
-  { to: "/admin/users", label: "Users & Roles", roles: ["admin"] },
-  { to: "/admin/audit", label: "Audit Log", roles: ["admin"] },
-  { to: "/admin/settings", label: "Settings", roles: ["admin"] },
-  { to: "/admin/eval", label: "Evaluation", roles: ["admin"] },
-  { to: "/about", label: "About & Limits", roles: ["employee", "hr", "admin"] },
+  { to: "/desk", label: "Chat Desk", group: "Desk", roles: ["employee", "hr", "admin"], icon: MessageSquare },
+  { to: "/requests", label: "My Requests", group: "Desk", roles: ["employee", "hr", "admin"], icon: ClipboardList },
+  { to: "/policies", label: "Policy Library", group: "Desk", roles: ["employee", "hr", "admin"], icon: BookOpen },
+  { to: "/debug", label: "Retrieval Debug", group: "Desk", roles: ["employee", "hr", "admin"], icon: Compass },
+  { to: "/hr/inbox", label: "Escalation Inbox", group: "HR Workflows", roles: ["hr", "admin"], icon: Inbox },
+  { to: "/hr/insights", label: "FAQ Insights", group: "HR Workflows", roles: ["hr", "admin"], icon: BarChart3 },
+  { to: "/hr/upload", label: "Policy Upload & Diff", group: "HR Workflows", roles: ["hr", "admin"], icon: Upload },
+  { to: "/admin/documents", label: "Documents & OCR", group: "Administration", roles: ["admin"], icon: Files },
+  { to: "/admin/users", label: "Users & Roles", group: "Administration", roles: ["admin"], icon: Users },
+  { to: "/admin/audit", label: "Audit Log", group: "Administration", roles: ["admin"], icon: ScrollText },
+  { to: "/admin/settings", label: "Settings", group: "Administration", roles: ["admin"], icon: SlidersHorizontal },
+  { to: "/admin/eval", label: "Evaluation", group: "Administration", roles: ["admin"], icon: FlaskConical },
+  { to: "/about", label: "About & Limits", group: "Reference", roles: ["employee", "hr", "admin"], icon: Info },
 ];
+
+const GROUPS: Array<NavItem["group"]> = ["Desk", "HR Workflows", "Administration", "Reference"];
 
 export function LayoutShell() {
   const { user, logout } = useAuth();
-  const [nightMode, setNightMode] = useState<boolean>(() => {
-    return document.documentElement.getAttribute("data-theme") === "night";
-  });
+  const {
+    theme,
+    toggleTheme,
+    setCommandOpen,
+    setShortcutsOpen,
+    railCollapsed,
+    setRailCollapsed,
+    registerNavigate,
+  } = useUi();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const reduced = useReducedMotion();
 
-  function toggleTheme() {
-    const next = !nightMode;
-    setNightMode(next);
-    if (next) {
-      document.documentElement.setAttribute("data-theme", "night");
-    } else {
-      document.documentElement.removeAttribute("data-theme");
-    }
-  }
+  const [apiOnline, setApiOnline] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    registerNavigate((path) => navigate(path));
+  }, [navigate, registerNavigate]);
+
+  useEffect(() => {
+    apiFetch<{ status: string }>("/api/health")
+      .then((res) => setApiOnline(res.status === "ok"))
+      .catch(() => setApiOnline(false));
+  }, [location.pathname]);
 
   const visibleNav = NAV_ITEMS.filter((item) =>
     user ? item.roles.includes(user.role) : false
   );
+  const currentItem = visibleNav.find((n) => location.pathname.startsWith(n.to));
 
   return (
-    <div className="desk-shell">
+    <div className={`desk-shell${railCollapsed ? " rail-collapsed" : ""}`}>
       <aside className="desk-rail" aria-label="Primary Navigation">
         <div>
-          <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
-            <span className="desk-wordmark">HR SAGE</span>
-            <span className="font-mono" style={{ fontSize: "0.7rem", color: "var(--ink-muted)" }}>
-              KESTREL
-            </span>
-          </div>
-          <div style={{ fontSize: "0.78rem", color: "var(--ink-muted)", marginTop: "0.2rem" }}>
-            Policy Handbook &amp; Case Desk
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.4rem" }}>
+            {!railCollapsed ? (
+              <div>
+                <div style={{ display: "flex", alignItems: "baseline", gap: "0.45rem" }}>
+                  <span className="desk-wordmark">HR SAGE</span>
+                  <span className="font-mono" style={{ fontSize: "0.66rem", color: "var(--ink-muted)" }}>
+                    KESTREL
+                  </span>
+                </div>
+                <div style={{ fontSize: "0.74rem", color: "var(--ink-muted)" }}>
+                  Policy Handbook &amp; Case Desk
+                </div>
+              </div>
+            ) : (
+              <span className="desk-wordmark" style={{ fontSize: "1.1rem" }}>HS</span>
+            )}
+            <button
+              type="button"
+              className="btn"
+              aria-label={railCollapsed ? "Expand navigation rail" : "Collapse navigation rail"}
+              style={{ padding: "0.3rem 0.4rem" }}
+              onClick={() => setRailCollapsed(!railCollapsed)}
+            >
+              {railCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+            </button>
           </div>
 
           <nav className="desk-nav">
-            {visibleNav.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={({ isActive }) => `desk-nav-link${isActive ? " active" : ""}`}
-              >
-                <span>{item.label}</span>
-              </NavLink>
-            ))}
+            {GROUPS.map((groupName) => {
+              const items = visibleNav.filter((i) => i.group === groupName);
+              if (items.length === 0) return null;
+              return (
+                <div key={groupName}>
+                  {!railCollapsed && <div className="desk-rail-group-label">{groupName}</div>}
+                  {items.map((item) => {
+                    const Icon = item.icon;
+                    const active = location.pathname === item.to;
+                    return (
+                      <NavLink
+                        key={item.to}
+                        to={item.to}
+                        title={railCollapsed ? item.label : undefined}
+                        className={`desk-nav-link${active ? " active" : ""}`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="nav-active-bar"
+                            className="nav-active-bar"
+                            transition={SPRING_SNAPPY}
+                          />
+                        )}
+                        <Icon size={16} />
+                        {!railCollapsed && <span>{item.label}</span>}
+                      </NavLink>
+                    );
+                  })}
+                </div>
+              );
+            })}
           </nav>
         </div>
 
-        <div style={{ borderTop: "1px solid var(--border-hairline)", paddingTop: "0.9rem" }}>
-          {user && (
-            <div style={{ marginBottom: "0.75rem" }}>
-              <div style={{ fontWeight: 600, fontSize: "0.88rem" }}>{user.full_name}</div>
-              <div className="font-mono" style={{ fontSize: "0.72rem", color: "var(--ink-muted)" }}>
-                {user.role.toUpperCase()} · {user.employment_type} · {user.location}
+        <div style={{ borderTop: "1px solid var(--border-hairline)", paddingTop: "0.8rem" }}>
+          {user && !railCollapsed && (
+            <div style={{ marginBottom: "0.65rem" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.35rem" }}>
+                <span style={{ fontWeight: 600, fontSize: "0.86rem" }}>{user.full_name}</span>
+                <StampBadge label={user.role.toUpperCase()} variant="verified" slam={false} />
+              </div>
+              <div className="font-mono" style={{ fontSize: "0.7rem", color: "var(--ink-muted)", marginTop: "0.18rem" }}>
+                {user.employment_type} · {user.location}
               </div>
             </div>
           )}
-          <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
-            <button type="button" className="btn" onClick={toggleTheme} style={{ fontSize: "0.8rem" }}>
-              {nightMode ? "Paper Desk" : "Night Desk"}
-            </button>
-            <button type="button" className="btn" onClick={logout} style={{ fontSize: "0.8rem" }}>
-              Sign out
-            </button>
-          </div>
+          <button
+            type="button"
+            className="btn"
+            onClick={logout}
+            title="Sign out"
+            style={{ width: "100%", justifyContent: "center", fontSize: "0.8rem", padding: "0.42rem 0.6rem" }}
+          >
+            <LogOut size={14} />
+            {!railCollapsed && <span>Sign out</span>}
+          </button>
         </div>
       </aside>
 
+      <header className="desk-topbar">
+        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.84rem" }}>
+          <span className="font-mono" style={{ color: "var(--ink-muted)", fontSize: "0.74rem" }}>
+            {currentItem?.group ?? "HR SAGE"}
+          </span>
+          <span style={{ color: "var(--ink-muted)" }}>/</span>
+          <strong>{currentItem?.label ?? "Workspace"}</strong>
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>
+          <span
+            className="font-mono"
+            title="Backend API live status"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "0.35rem",
+              fontSize: "0.72rem",
+              color: apiOnline === false ? "var(--accent-terracotta)" : "var(--ink-muted)",
+              padding: "0.2rem 0.45rem",
+            }}
+          >
+            <span
+              aria-hidden="true"
+              style={{
+                width: "7px",
+                height: "7px",
+                borderRadius: "50%",
+                background:
+                  apiOnline === null
+                    ? "var(--accent-mustard)"
+                    : apiOnline
+                    ? "var(--accent-primary)"
+                    : "var(--accent-terracotta)",
+              }}
+            />
+            {apiOnline === false ? "API offline" : "API ready"}
+          </span>
+
+          <button
+            type="button"
+            className="btn"
+            style={{ padding: "0.32rem 0.65rem", fontSize: "0.8rem" }}
+            onClick={() => setCommandOpen(true)}
+          >
+            <Search size={14} />
+            <span>Search</span>
+            <kbd className="kbd-hint">Ctrl+K</kbd>
+          </button>
+
+          <button
+            type="button"
+            className="btn"
+            aria-label="Keyboard shortcuts"
+            style={{ padding: "0.32rem 0.55rem", fontSize: "0.8rem" }}
+            onClick={() => setShortcutsOpen(true)}
+          >
+            <kbd className="kbd-hint">?</kbd>
+          </button>
+
+          <button
+            type="button"
+            className="btn"
+            aria-label="Toggle Paper or Night Desk theme"
+            style={{ padding: "0.32rem 0.65rem", fontSize: "0.8rem" }}
+            onClick={(e) => toggleTheme(e)}
+          >
+            {theme === "night" ? <Sun size={14} /> : <Moon size={14} />}
+            <span>{theme === "night" ? "Paper" : "Night"}</span>
+          </button>
+        </div>
+      </header>
+
       <main className="desk-main">
-        <Outlet />
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={location.pathname}
+            initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
+            transition={SPRING_SOFT}
+          >
+            <Outlet />
+          </motion.div>
+        </AnimatePresence>
       </main>
 
       <footer className="desk-footer">
@@ -102,6 +273,9 @@ export function LayoutShell() {
         </span>
         <span className="font-mono">Demo uses synthetic data and mock HR actions.</span>
       </footer>
+
+      <CommandPalette />
+      <ShortcutHelpModal />
     </div>
   );
 }
