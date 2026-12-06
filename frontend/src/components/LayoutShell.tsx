@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import {
   BarChart3,
   BookOpen,
@@ -31,6 +31,7 @@ import { useUi } from "../context/UiContext";
 import { SPRING_SNAPPY, SPRING_SOFT } from "../styles/motion";
 import { CommandPalette } from "./CommandPalette";
 import { DemoPresenterPanel } from "./DemoPresenterPanel";
+import { PaperSkeleton } from "./PaperSkeleton";
 import { ShortcutHelpModal } from "./ShortcutHelpModal";
 import { StampBadge } from "./StampBadge";
 
@@ -87,10 +88,37 @@ export function LayoutShell() {
   }, [navigate, registerNavigate]);
 
   useEffect(() => {
-    apiFetch<{ status: string }>("/api/health")
-      .then((res) => setApiOnline(res.status === "ok"))
-      .catch(() => setApiOnline(false));
-  }, [location.pathname]);
+    const checkHealth = () => {
+      apiFetch<{ status: string }>("/api/health")
+        .then((res) => setApiOnline(res.status === "ok"))
+        .catch(() => setApiOnline(false));
+    };
+    checkHealth();
+    const id = window.setInterval(checkHealth, 60000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Warm lazy route chunks in the background so sidebar navigation is instant
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void import("../pages/HomePage");
+      void import("../pages/MyRequestsPage");
+      void import("../pages/PolicyLibraryPage");
+      void import("../pages/RetrievalDebugPage");
+      void import("../pages/AboutPage");
+      if (user?.role === "hr" || user?.role === "admin") {
+        void import("../pages/EscalationInboxPage");
+        void import("../pages/FaqInsightsPage");
+        void import("../pages/DocumentsManagePage");
+      }
+      if (user?.role === "admin") {
+        void import("../pages/RolePages");
+        void import("../pages/AdminSettingsPage");
+        void import("../pages/AdminEvalPage");
+      }
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [user?.role]);
 
   const visibleNav = NAV_ITEMS.filter((item) =>
     user ? item.roles.includes(user.role) : false
@@ -284,17 +312,16 @@ export function LayoutShell() {
       </header>
 
       <main className="desk-main">
-        <AnimatePresence mode="wait">
+        <Suspense fallback={<PaperSkeleton lines={6} />}>
           <motion.div
             key={location.pathname}
-            initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
+            initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={reduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
             transition={SPRING_SOFT}
           >
             <Outlet />
           </motion.div>
-        </AnimatePresence>
+        </Suspense>
       </main>
 
       <footer className="desk-footer">

@@ -150,6 +150,8 @@ export function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [demoAccounts, setDemoAccounts] = useState<DemoAccount[]>([]);
+  const [loadingAccounts, setLoadingAccounts] = useState(true);
+  const [accountsError, setAccountsError] = useState(false);
   const [activeDrag, setActiveDrag] = useState<DemoAccount | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [rejectedShake, setRejectedShake] = useState(false);
@@ -177,10 +179,20 @@ export function LoginPage() {
     }
   }, [user, navigate]);
 
-  useEffect(() => {
+  function fetchDemoAccounts() {
+    setLoadingAccounts(true);
+    setAccountsError(false);
     apiFetch<DemoAccount[]>("/api/auth/demo-accounts")
       .then(setDemoAccounts)
-      .catch(() => setDemoAccounts([]));
+      .catch(() => {
+        setDemoAccounts([]);
+        setAccountsError(true);
+      })
+      .finally(() => setLoadingAccounts(false));
+  }
+
+  useEffect(() => {
+    fetchDemoAccounts();
   }, []);
 
   function handleSceneMouseMove(e: React.MouseEvent<HTMLDivElement>) {
@@ -301,6 +313,34 @@ export function LoginPage() {
               </div>
 
               <div className="lanyard-grid" style={{ paddingTop: "0.65rem" }}>
+                {loadingAccounts && (
+                  <div className="paper-panel" style={{ gridColumn: "1 / -1", padding: "0.9rem" }}>
+                    <div className="font-mono" style={{ fontSize: "0.78rem", color: "var(--ink-muted)" }}>
+                      Connecting to HR SAGE server (first wake-up on free hosting can take ~30–50s)...
+                    </div>
+                  </div>
+                )}
+                {!loadingAccounts && accountsError && demoAccounts.length === 0 && (
+                  <div
+                    className="paper-panel"
+                    style={{
+                      gridColumn: "1 / -1",
+                      padding: "0.9rem",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: "0.75rem",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <span className="font-mono" style={{ fontSize: "0.76rem", color: "var(--ink-muted)" }}>
+                      Backend server is still waking up or unreachable.
+                    </span>
+                    <button type="button" className="btn" onClick={fetchDemoAccounts}>
+                      Retry
+                    </button>
+                  </div>
+                )}
                 {demoAccounts.map((acc, idx) => (
                   <LanyardCard
                     key={acc.email}
