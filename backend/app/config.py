@@ -30,6 +30,7 @@ class Settings(BaseSettings):
         "labour.gov.in,epfindia.gov.in,incometaxindia.gov.in,esic.gov.in,india.gov.in"
     )
 
+    embedding_provider: str = "auto"
     embedding_model: str = "all-MiniLM-L6-v2"
     sufficiency_threshold: float = 0.65
     max_investigation_rounds: int = 2

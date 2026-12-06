@@ -18,6 +18,7 @@ def _get_collection():
         _collection = _client.get_or_create_collection(
             name="hr_policies",
             metadata={"hnsw:space": "cosine"},
+            embedding_function=None,
         )
     return _collection
 
@@ -114,4 +115,5 @@ def reset_vector_store() -> None:
         _collection = _client.get_or_create_collection(
             name="hr_policies",
             metadata={"hnsw:space": "cosine"},
+            embedding_function=None,
         )
