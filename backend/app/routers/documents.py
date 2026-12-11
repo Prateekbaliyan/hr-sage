@@ -13,6 +13,7 @@ from app.config import get_settings
 from app.database import get_db
 from app.ingestion.diff import compute_policy_diff
 from app.ingestion.pipeline import index_unindexed_versions, ingest_document_version
+from app.memory import record_memory_stage
 from app.models import Document, DocumentVersion, User
 from app.retrieval import bm25_store, vector_store
 from app.schemas import (
@@ -93,10 +94,37 @@ async def upload_document(
         )
 
     settings = get_settings()
+    max_bytes = max(1, int(settings.max_upload_mb)) * 1024 * 1024
+    chunks: list[bytes] = []
+    total_read = 0
+    while True:
+        part = await file.read(1024 * 1024)
+        if not part:
+            break
+        total_read += len(part)
+        if total_read > max_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail=f"Uploaded file exceeds maximum allowed size of {settings.max_upload_mb} MB",
+            )
+        chunks.append(part)
+
     safe_name = f"{uuid.uuid4().hex[:8]}_{orig_name}"
     dest_path = settings.uploads_dir / safe_name
-    content = await file.read()
-    dest_path.write_bytes(content)
+    dest_path.write_bytes(b"".join(chunks))
+    chunks.clear()
+
+    if ext == "pdf":
+        import pymupdf
+
+        with pymupdf.open(str(dest_path)) as pdf_doc:
+            page_count = len(pdf_doc)
+        if page_count > int(settings.max_pdf_pages):
+            dest_path.unlink(missing_ok=True)
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"PDF has {page_count} pages, exceeding the limit of {settings.max_pdf_pages} pages",
+            )
 
     doc = db.query(Document).filter(Document.title.ilike(title.strip())).first()
     if doc is None:
@@ -148,6 +176,7 @@ async def upload_document(
         },
     )
     db.commit()
+    record_memory_stage("ocr_upload", f"{orig_name} (ocr={result['has_ocr']}, chunks={result['chunk_count']})")
 
     return DocumentUploadResponse(
         document_id=doc.id,

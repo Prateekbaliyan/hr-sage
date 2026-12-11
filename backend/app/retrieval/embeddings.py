@@ -1,16 +1,26 @@
-"""Embedding wrapper supporting local SentenceTransformer, Gemini API, and light hashing."""
+"""Embedding wrapper using fastembed (ONNX) with selectable EMBEDDING_BACKEND."""
 
+import gc
 import logging
 import math
 import re
+import threading
 import zlib
-import httpx
 
 from app.config import get_settings
+from app.memory import record_memory_stage
 
 logger = logging.getLogger(__name__)
 _model = None
+_model_lock = threading.Lock()
+_model_logged = False
 EMBED_DIM = 384
+DEFAULT_FASTEMBED_MODEL = "BAAI/bge-small-en-v1.5"
+
+
+def is_embedding_model_loaded() -> bool:
+    """Return True only after the local embedding model has been initialized."""
+    return _model is not None
 
 
 def _normalize(vec: list[float]) -> list[float]:
@@ -41,7 +51,9 @@ def _light_embed_texts(texts: list[str]) -> list[list[float]]:
 
 
 def _gemini_embed_texts(texts: list[str], api_key: str) -> list[list[float]]:
-    """Call Gemini Embeddings REST API (384-d Matryoshka) with zero PyTorch memory overhead."""
+    """Call Gemini Embeddings REST API (384-d) with zero local model memory."""
+    import httpx
+
     vectors: list[list[float]] = []
     batch_size = 40
     for model_id in ("gemini-embedding-001", "text-embedding-004"):
@@ -72,52 +84,76 @@ def _gemini_embed_texts(texts: list[str], api_key: str) -> list[list[float]]:
                     for item in items:
                         vectors.append(_normalize(list(item["values"])))
             return vectors
-        except Exception as exc:  # noqa: BLE001 — try fallback model or light embeddings
+        except Exception as exc:  # noqa: BLE001 — fall back if API errors
             logger.warning("Gemini embedding with %s failed: %s", model_id, exc)
     return _light_embed_texts(texts)
 
 
-def _get_local_model():
-    global _model
-    if _model is None:
-        from sentence_transformers import SentenceTransformer
+def _resolve_fastembed_model_name() -> str:
+    configured = (get_settings().embedding_model or "").strip()
+    if not configured or configured == "all-MiniLM-L6-v2":
+        return DEFAULT_FASTEMBED_MODEL
+    return configured
 
-        settings = get_settings()
-        try:
-            _model = SentenceTransformer(settings.embedding_model, local_files_only=True)
-        except Exception:  # noqa: BLE001 — download once if not yet in local HF cache
-            _model = SentenceTransformer(settings.embedding_model)
+
+def _get_fastembed_model():
+    global _model, _model_logged
+    if _model is None:
+        with _model_lock:
+            if _model is None:
+                from fastembed import TextEmbedding
+
+                model_name = _resolve_fastembed_model_name()
+                _model = TextEmbedding(model_name=model_name, threads=1)
+                if not _model_logged:
+                    _model_logged = True
+                    record_memory_stage("model_load", f"fastembed:{model_name}")
     return _model
 
 
-def _resolve_provider() -> str:
+def _resolve_backend() -> str:
     settings = get_settings()
-    mode = (settings.embedding_provider or "auto").strip().lower()
-    if mode == "auto":
-        if settings.app_env.lower() == "production":
-            return "gemini" if settings.gemini_api_key.strip() else "light"
-        return "local"
-    return mode
+    backend = (settings.embedding_backend or "fastembed").strip().lower()
+    legacy = (settings.embedding_provider or "").strip().lower()
+    if legacy in {"gemini", "light"} and backend == "fastembed":
+        return legacy
+    return backend
 
 
 def embed_texts(texts: list[str]) -> list[list[float]]:
-    """Compute normalized dense embeddings using local, Gemini API, or light mode."""
+    """Compute normalized dense embeddings in small batches using EMBEDDING_BACKEND."""
+    global _model_logged
     if not texts:
         return []
     settings = get_settings()
-    provider = _resolve_provider()
+    backend = _resolve_backend()
+    batch_size = max(1, int(settings.embedding_batch_size))
 
-    if provider == "light":
-        return _light_embed_texts(texts)
-    if provider == "gemini":
+    if backend == "light":
+        out = _light_embed_texts(texts)
+        if not _model_logged:
+            _model_logged = True
+            record_memory_stage("model_load", "light")
+        return out
+    if backend == "gemini":
         key = settings.gemini_api_key.strip()
-        if key:
-            return _gemini_embed_texts(texts, key)
-        return _light_embed_texts(texts)
+        out = _gemini_embed_texts(texts, key) if key else _light_embed_texts(texts)
+        if not _model_logged:
+            _model_logged = True
+            record_memory_stage("model_load", "gemini")
+        return out
+    if backend in {"fastembed", "onnx", "local"}:
+        model = _get_fastembed_model()
+        results: list[list[float]] = []
+        for start in range(0, len(texts), batch_size):
+            batch = texts[start : start + batch_size]
+            for vec in model.embed(batch, batch_size=batch_size):
+                results.append(_normalize(vec.tolist()))
+        if len(texts) > batch_size:
+            gc.collect()
+        return results
 
-    model = _get_local_model()
-    vectors = model.encode(texts, normalize_embeddings=True, show_progress_bar=False)
-    return [vec.tolist() for vec in vectors]
+    raise ValueError(f"Unsupported EMBEDDING_BACKEND: '{backend}'")
 
 
 def embed_query(query: str) -> list[float]:

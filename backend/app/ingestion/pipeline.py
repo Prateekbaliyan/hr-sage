@@ -1,10 +1,12 @@
 """End-to-end document ingestion pipeline: parse -> OCR -> chunk -> embed -> Chroma & BM25."""
 
+import gc
 from pathlib import Path
 from sqlalchemy.orm import Session
 
 from app.ingestion.chunker import chunk_extracted_pages
 from app.ingestion.parser import ExtractedPage, parse_document_pages
+from app.memory import record_memory_stage
 from app.models import Document, DocumentVersion
 from app.retrieval import bm25_store, vector_store
 from app.retrieval.embeddings import embed_texts
@@ -84,6 +86,12 @@ def ingest_document_version(
         embeddings = embed_texts([c.text for c in chunks])
         vector_store.upsert_chunks(chunks, embeddings)
         bm25_store.upsert_version_chunks(version.id, chunks)
+        del embeddings
+
+    chunk_count = len(chunks)
+    del pages
+    del chunks
+    gc.collect()
 
     version.has_ocr = has_ocr
     version.avg_ocr_confidence = avg_conf
@@ -94,7 +102,7 @@ def ingest_document_version(
     low_ocr_warning = bool(has_ocr and avg_conf is not None and avg_conf < low_conf_threshold)
     return {
         "version_id": version.id,
-        "chunk_count": len(chunks),
+        "chunk_count": chunk_count,
         "has_ocr": has_ocr,
         "avg_ocr_confidence": avg_conf,
         "low_ocr_warning": low_ocr_warning,
@@ -102,18 +110,24 @@ def ingest_document_version(
     }
 
 
-def index_unindexed_versions(db: Session) -> int:
-    """Index any seeded DocumentVersion rows whose files exist and are not yet indexed."""
-    pending = (
+def index_unindexed_versions(db: Session, limit: int | None = None) -> int:
+    """Index pending DocumentVersion rows incrementally with per-version commits and GC."""
+    query = (
         db.query(DocumentVersion)
         .filter(DocumentVersion.is_indexed.is_(False))
-        .all()
+        .order_by(DocumentVersion.id.asc())
     )
+    if limit is not None and limit > 0:
+        query = query.limit(limit)
+
+    pending_ids = [row[0] for row in query.with_entities(DocumentVersion.id).all()]
     indexed_count = 0
-    for ver in pending:
-        if Path(ver.file_path).exists():
+    for version_id in pending_ids:
+        ver = db.get(DocumentVersion, version_id)
+        if ver is not None and Path(ver.file_path).exists():
             ingest_document_version(db, ver)
+            db.commit()
             indexed_count += 1
-    if indexed_count:
-        db.commit()
+            gc.collect()
+    record_memory_stage("indexing", f"versions={indexed_count}")
     return indexed_count

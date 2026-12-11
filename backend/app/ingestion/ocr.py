@@ -1,14 +1,26 @@
-"""OCR engine wrapper with Tesseract default and automatic RapidOCR fallback (Section 7.1)."""
+"""OCR engine wrapper with Tesseract default and lazy RapidOCR fallback (Section 7.1)."""
 
 from dataclasses import dataclass
 import logging
 import shutil
-import numpy as np
-from PIL import Image, ImageEnhance, ImageOps
+import threading
+from typing import TYPE_CHECKING
+
+from app.memory import record_memory_stage
+
+if TYPE_CHECKING:
+    from PIL import Image
 
 logger = logging.getLogger(__name__)
 
 _rapidocr_instance = None
+_rapidocr_lock = threading.Lock()
+_tesseract_invoked = False
+
+
+def is_ocr_engine_loaded() -> bool:
+    """Return True only after an OCR engine has been loaded or invoked at runtime."""
+    return _rapidocr_instance is not None or _tesseract_invoked
 
 
 @dataclass
@@ -20,11 +32,15 @@ class OcrResult:
     engine: str
 
 
-def preprocess_for_ocr(image: Image.Image) -> Image.Image:
+def preprocess_for_ocr(image: "Image.Image") -> "Image.Image":
     """Apply lightweight grayscale, autocontrast, and contrast boost before OCR."""
+    from PIL import ImageEnhance, ImageOps
+
     gray = image.convert("L")
     normalized = ImageOps.autocontrast(gray, cutoff=1)
     boosted = ImageEnhance.Contrast(normalized).enhance(1.35)
+    gray.close()
+    normalized.close()
     return boosted
 
 
@@ -33,8 +49,13 @@ def is_tesseract_available() -> bool:
     return shutil.which("tesseract") is not None
 
 
-def _run_tesseract(image: Image.Image, language: str) -> OcrResult:
+def _run_tesseract(image: "Image.Image", language: str) -> OcrResult:
+    global _tesseract_invoked
     import pytesseract
+
+    if not _tesseract_invoked:
+        _tesseract_invoked = True
+        record_memory_stage("ocr_engine_load", "tesseract")
 
     data = pytesseract.image_to_data(
         image,
@@ -66,16 +87,26 @@ def _run_tesseract(image: Image.Image, language: str) -> OcrResult:
 def _get_rapidocr():
     global _rapidocr_instance
     if _rapidocr_instance is None:
-        from rapidocr import RapidOCR
+        with _rapidocr_lock:
+            if _rapidocr_instance is None:
+                from rapidocr import RapidOCR
 
-        _rapidocr_instance = RapidOCR()
+                _rapidocr_instance = RapidOCR()
+                record_memory_stage("ocr_engine_load", "rapidocr")
     return _rapidocr_instance
 
 
-def _run_rapidocr(image: Image.Image) -> OcrResult:
+def _run_rapidocr(image: "Image.Image") -> OcrResult:
+    import numpy as np
+
     engine = _get_rapidocr()
-    rgb_array = np.array(image.convert("RGB"))
+    rgb_img = image.convert("RGB")
+    try:
+        rgb_array = np.array(rgb_img)
+    finally:
+        rgb_img.close()
     output = engine(rgb_array)
+    del rgb_array
 
     texts: list[str] = []
     scores: list[float] = []
@@ -102,17 +133,19 @@ def _run_rapidocr(image: Image.Image) -> OcrResult:
 
 
 def run_ocr_on_image(
-    image: Image.Image,
+    image: "Image.Image",
     language: str = "eng",
     force_fallback: bool = False,
 ) -> OcrResult:
     """Run OCR on a PIL image using Tesseract by default, falling back to RapidOCR."""
     prepared = preprocess_for_ocr(image)
+    try:
+        if not force_fallback and is_tesseract_available():
+            try:
+                return _run_tesseract(prepared, language=language)
+            except Exception as exc:  # noqa: BLE001 — fall back if Tesseract fails at runtime
+                logger.warning("Tesseract failed (%s); falling back to RapidOCR.", exc)
 
-    if not force_fallback and is_tesseract_available():
-        try:
-            return _run_tesseract(prepared, language=language)
-        except Exception as exc:  # noqa: BLE001 — fall back if Tesseract fails at runtime
-            logger.warning("Tesseract failed (%s); falling back to RapidOCR.", exc)
-
-    return _run_rapidocr(prepared)
+        return _run_rapidocr(prepared)
+    finally:
+        prepared.close()

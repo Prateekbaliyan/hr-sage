@@ -30,15 +30,20 @@ class Settings(BaseSettings):
         "labour.gov.in,epfindia.gov.in,incometaxindia.gov.in,esic.gov.in,india.gov.in"
     )
 
-    embedding_provider: str = "auto"
-    embedding_model: str = "all-MiniLM-L6-v2"
+    embedding_backend: str = "fastembed"
+    embedding_provider: str = ""
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
+    embedding_batch_size: int = 16
     sufficiency_threshold: float = 0.65
     max_investigation_rounds: int = 2
 
     ocr_min_chars_per_page: int = 50
-    ocr_dpi: int = 300
+    ocr_dpi: int = 200
     ocr_language: str = "eng"
     ocr_low_confidence_threshold: float = 70.0
+
+    max_upload_mb: int = 15
+    max_pdf_pages: int = 40
 
     model_config = SettingsConfigDict(
         env_file=str(get_project_root() / ".env"),

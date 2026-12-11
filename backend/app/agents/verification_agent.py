@@ -7,7 +7,8 @@ from app.agents.state import AgentState, VerificationOut, make_trace_step
 from app.llm.client import LLMClient, LLMUnavailableError
 
 _STOPWORDS = {
-    "what", "when", "where", "which", "who", "how", "does", "do", "is", "are", "the", "a", "an",
+    "what", "when", "where", "which", "who", "how", "does", "do", "did", "is", "are", "was", "were",
+    "has", "had", "have", "been", "being", "the", "a", "an",
     "for", "in", "on", "of", "to", "and", "or", "with", "my", "me", "i", "we", "our", "can", "get",
     "policy", "policies", "company", "kestrel", "systems", "tell", "about", "please", "under",
     "much", "many", "days", "day", "year", "per", "old", "current", "updated", "compared",
@@ -76,18 +77,19 @@ def _compute_baseline_scores(
     bm25_bonus = 0.15 if max_bm25 > 1.5 else (0.07 if max_bm25 > 0 else 0.0)
     raw_sufficiency = min(1.0, round(0.45 * max_vec + 0.45 * overlap_ratio + bm25_bonus, 2))
 
-    # Guard against partial keyword traps (e.g., "pet bereavement" matching "bereavement" without "pet")
+    # Guard against partial keyword traps (e.g., "pet bereavement" or missing core nouns like "daycare")
     if (
         intent != "action_request"
+        and not web_results
         and missing_kws
-        and any(len(k) <= 5 for k in missing_kws)
-        and overlap_ratio < 0.85
+        and ((any(len(k) <= 5 for k in missing_kws) and overlap_ratio < 0.85) or overlap_ratio < 0.65)
     ):
         raw_sufficiency = min(raw_sufficiency, 0.54)
 
-    # If internal doc merely defers to government/statutory rules without concrete numbers, keep suff below threshold
+    # If the primary passage merely defers to government/statutory rules without concrete numbers, keep suff below threshold
+    lead_text = top[0].get("text", "").lower() if top else ""
     if not web_results and any(
-        phrase in joined_text for phrase in ("determined by official government rules", "governed by applicable indian labour legislation")
+        phrase in lead_text for phrase in ("determined by official government rules", "governed by applicable indian labour legislation")
     ):
         raw_sufficiency = min(raw_sufficiency, 0.48)
 

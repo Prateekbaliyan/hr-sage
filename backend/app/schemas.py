@@ -118,7 +118,7 @@ class DocumentUploadResponse(BaseModel):
 class RerunOcrRequest(BaseModel):
     """Parameters for re-running OCR on an existing DocumentVersion."""
 
-    ocr_dpi: int = Field(default=300, ge=72, le=600)
+    ocr_dpi: int = Field(default=200, ge=72, le=600)
     ocr_language: str = "eng"
     min_chars_per_page: int = Field(default=50, ge=0, le=500)
 

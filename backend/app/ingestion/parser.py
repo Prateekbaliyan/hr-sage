@@ -1,10 +1,8 @@
 """Multi-format policy parser (PDF with per-page OCR detection, DOCX, PNG/JPG)."""
 
 from dataclasses import dataclass
+import gc
 from pathlib import Path
-import pymupdf
-from docx import Document as DocxDocument
-from PIL import Image
 
 from app.ingestion.ocr import run_ocr_on_image
 
@@ -24,7 +22,7 @@ class ExtractedPage:
 def parse_document_pages(
     file_path: str | Path,
     min_chars_per_page: int = 50,
-    ocr_dpi: int = 300,
+    ocr_dpi: int = 200,
     ocr_language: str = "eng",
     force_rapidocr: bool = False,
 ) -> list[ExtractedPage]:
@@ -55,15 +53,20 @@ def _parse_pdf(
     ocr_language: str,
     force_rapidocr: bool,
 ) -> list[ExtractedPage]:
+    import pymupdf
+    from PIL import Image
+
     pages: list[ExtractedPage] = []
     doc = pymupdf.open(str(path))
     try:
-        for idx, page in enumerate(doc, start=1):
+        total_pages = len(doc)
+        for page_idx in range(total_pages):
+            page = doc.load_page(page_idx)
             native_text = (page.get_text("text") or "").strip()
             if len(native_text) >= min_chars_per_page:
                 pages.append(
                     ExtractedPage(
-                        page_number=idx,
+                        page_number=page_idx + 1,
                         text=native_text,
                         ocr=False,
                         ocr_confidence=None,
@@ -74,12 +77,18 @@ def _parse_pdf(
             else:
                 pix = page.get_pixmap(dpi=ocr_dpi)
                 img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-                ocr_res = run_ocr_on_image(
-                    img, language=ocr_language, force_fallback=force_rapidocr
-                )
+                del pix
+                try:
+                    ocr_res = run_ocr_on_image(
+                        img, language=ocr_language, force_fallback=force_rapidocr
+                    )
+                finally:
+                    img.close()
+                    del img
+                    gc.collect()
                 pages.append(
                     ExtractedPage(
-                        page_number=idx,
+                        page_number=page_idx + 1,
                         text=ocr_res.text,
                         ocr=True,
                         ocr_confidence=ocr_res.confidence,
@@ -87,12 +96,15 @@ def _parse_pdf(
                         char_count=len(ocr_res.text),
                     )
                 )
+            del page
     finally:
         doc.close()
     return pages
 
 
 def _parse_docx(path: Path) -> list[ExtractedPage]:
+    from docx import Document as DocxDocument
+
     doc = DocxDocument(str(path))
     lines = [p.text.strip() for p in doc.paragraphs if p.text and p.text.strip()]
     for table in doc.tables:
@@ -118,6 +130,8 @@ def _parse_image(
     ocr_language: str,
     force_rapidocr: bool,
 ) -> list[ExtractedPage]:
+    from PIL import Image
+
     with Image.open(path) as img:
         ocr_res = run_ocr_on_image(img, language=ocr_language, force_fallback=force_rapidocr)
     return [

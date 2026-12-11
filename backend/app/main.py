@@ -6,19 +6,21 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import Base, SessionLocal, engine
+from app.memory import record_memory_stage
 from app.routers import actions, admin, auth, chat, debug, documents, insights, tickets
 from app.seed import seed_database
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    """Initialize SQLite schema and seed synthetic demo records on startup."""
+    """Initialize SQLite schema and seed metadata only (no bulk indexing at startup)."""
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
         seed_database(db)
     finally:
         db.close()
+    record_memory_stage("startup", "FastAPI lifespan ready (unindexed until demand/seed)")
     yield
 
 

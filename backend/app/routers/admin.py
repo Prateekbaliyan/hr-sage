@@ -9,11 +9,20 @@ from app.audit import record_audit
 from app.auth import hash_password, require_roles
 from app.database import get_db
 from app.eval.runner import evaluation_to_csv, run_evaluation_suite
+from app.memory import get_memory_report
 from app.models import AppSetting, AuditLog, User
 from app.schemas import AuditLogOut, SettingsPayload, UserCreate, UserOut, UserUpdate
 from app.settings_store import get_runtime_settings
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
+
+
+@router.get("/memory")
+def get_admin_memory_stats(
+    _: User = Depends(require_roles("admin")),
+) -> dict:
+    """Return current process RSS memory and lifecycle checkpoints (Admin only)."""
+    return get_memory_report()
 
 
 @router.get("/users", response_model=list[UserOut])
