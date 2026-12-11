@@ -3,6 +3,7 @@
 import gc
 import logging
 import math
+import os
 import re
 import threading
 import zlib
@@ -104,7 +105,8 @@ def _get_fastembed_model():
                 from fastembed import TextEmbedding
 
                 model_name = _resolve_fastembed_model_name()
-                _model = TextEmbedding(model_name=model_name, threads=1)
+                cache_dir = os.getenv("FASTEMBED_CACHE_PATH") or None
+                _model = TextEmbedding(model_name=model_name, threads=1, cache_dir=cache_dir)
                 if not _model_logged:
                     _model_logged = True
                     record_memory_stage("model_load", f"fastembed:{model_name}")

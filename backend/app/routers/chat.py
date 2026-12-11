@@ -115,7 +115,6 @@ def stream_chat_turn(
 ) -> StreamingResponse:
     """Run the LangGraph agent pipeline and stream execution trace steps over SSE."""
     conv = _get_owned_conversation(db, conv_id, current_user)
-    index_unindexed_versions(db)
 
     question = payload.question.strip()
     if not question:
@@ -137,6 +136,8 @@ def stream_chat_turn(
         merged_override.update(payload.context_override)
 
     def event_generator():
+        yield ": connected\n\n"
+        index_unindexed_versions(db)
         final_state: dict | None = None
         for event_name, event_data in stream_agent_workflow(
             question=question,

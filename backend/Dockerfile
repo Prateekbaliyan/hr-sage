@@ -18,7 +18,13 @@ COPY backend /app/backend
 COPY scripts /app/scripts
 COPY eval /app/eval
 
-ENV PYTHONUNBUFFERED=1
+ENV PYTHONUNBUFFERED=1 \
+    MALLOC_ARENA_MAX=2 \
+    OMP_NUM_THREADS=1 \
+    FASTEMBED_CACHE_PATH=/app/.cache/fastembed
+
+# Pre-seed/index sample docs and cache fastembed ONNX weights at build time so runtime stays under 512 MB
+RUN python scripts/seed_and_index.py
 
 EXPOSE 8000
 
