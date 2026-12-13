@@ -1,6 +1,7 @@
 # HR SAGE — Enterprise HR Copilot (Agentic RAG Assistant)
 
 Demo link - https://drive.google.com/file/d/15svkjnPwce9Vnry6ChprDfifRLp-rbeR/view?usp=sharing
+
 Document link - https://docs.google.com/document/d/12YTEtDS_XR1EIWuGfkTZ8VER_YaRVT0X/edit?usp=sharing&ouid=112016306294317278731&rtpof=true&sd=true
 
 HR SAGE is a policy-aware Agentic RAG assistant built for **Kestrel Systems Pvt. Ltd.** (synthetic demonstration data). Unlike conventional chatbots that guess when policy information is missing, outdated, or contradictory, HR SAGE retrieves evidence via hybrid search (including OCR for scanned PDFs and images), verifies sufficiency, freshness, OCR confidence, and cross-document conflicts, and chooses whether to **Answer**, **Clarify**, **Investigate**, **Web Search** (allowlisted official portals only), **Prepare an HR Action** (confirmation-gated), or **Escalate to HR**.
