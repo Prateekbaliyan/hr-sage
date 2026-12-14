@@ -128,7 +128,7 @@ def _synthesize_answer(
             "You are the Action / Response Agent for HR SAGE. Write a concise, clear, strictly grounded "
             "answer using ONLY the provided internal policy passages and external results. "
             "Always cite inline as [Document Name, version, section, eff. date]. "
-            f"Respond in Hindi if detected_language='{detected_language}' is 'hi', otherwise clear English (keeping policy terms/citations exact). "
+            f"Respond in Hindi if detected_language='{detected_language}' is 'hi', clear natural Hinglish/Hindi if detected_language is 'mixed', otherwise clear English (keeping policy terms/citations exact). "
             "If external sources are used, label them explicitly as External and state that company policy takes priority. "
             "If both active and superseded versions appear, prioritize the active version and note the change briefly."
         )

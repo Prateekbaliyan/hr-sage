@@ -3,6 +3,7 @@
 import re
 import time
 
+from app.agents.language_agent import HINGLISH_FILLERS
 from app.agents.state import AgentState, VerificationOut, make_trace_step
 from app.llm.client import LLMClient, LLMUnavailableError
 
@@ -15,7 +16,7 @@ _STOPWORDS = {
     "grant", "grants", "offer", "offers", "rules", "rule", "staff", "employees", "employee",
     "paid", "full", "time", "need", "required", "now", "apply", "starting", "book", "take",
     "submit", "prepare", "request", "eligible", "regarding", "exact", "limit",
-}
+} | HINGLISH_FILLERS
 
 
 def _extract_keywords(text: str) -> set[str]:

@@ -11,16 +11,22 @@ _DEVANAGARI_RE = re.compile(r"[\u0900-\u097F]")
 _LATIN_LETTER_RE = re.compile(r"[A-Za-z]")
 _WORD_RE = re.compile(r"[A-Za-z]+|[\u0900-\u097F]+")
 
-_HINGLISH_MARKERS = {
-    "kya", "kitne", "kitni", "kitna", "kaise", "kab", "kahan", "hai", "hain",
-    "hota", "hoti", "milega", "milegi", "milta", "milti", "chutti", "chhutti",
-    "chuttiya", "chuttiyan", "chahiye", "mera", "meri", "mere", "mujhe", "hum",
-    "humko", "aap", "kaun", "karna", "karne", "karni", "sakta", "sakti",
-    "namaste", "namaskar", "dhanyawad", "shukriya", "naukri", "vetan", "paise",
-    "rupaye", "batao", "bataiye", "samjhao", "lagti", "lagega", "agar", "nahi",
-    "nhi", "kyu", "kyun", "iska", "iski", "uska", "wali", "wale", "ke", "ki",
-    "ka", "ko", "mein", "me", "se", "aur", "ya",
+HINGLISH_FILLERS = {
+    "kya", "kitne", "kitni", "kitna", "kaise", "kab", "kahan", "kaha", "hai", "hain",
+    "hota", "hoti", "hote", "milega", "milegi", "milta", "milti", "milte", "milenge",
+    "chahiye", "mera", "meri", "mere", "mujhe", "hum", "humko", "humara", "aap", "aapka",
+    "kaun", "karna", "karne", "karni", "sakta", "sakti", "sakte", "batao", "bataiye",
+    "batayein", "samjhao", "samjha", "baare", "bare", "liye", "lagti", "lagega", "agar",
+    "nahi", "nhi", "kyu", "kyun", "iska", "iski", "uska", "wali", "wale", "wala", "din",
+    "ke", "ki", "ka", "ko", "mein", "me", "se", "aur", "ya", "par", "pe",
 }
+
+HINGLISH_CONTENT = {
+    "chutti", "chhutti", "chuttiya", "chuttiyan", "namaste", "namaskar",
+    "dhanyawad", "shukriya", "naukri", "vetan", "paise", "rupaye", "bima", "kiraya",
+}
+
+_HINGLISH_MARKERS = HINGLISH_FILLERS | HINGLISH_CONTENT
 
 _ENGLISH_POLICY_STOP_CHECK = {
     "annual", "leave", "sick", "casual", "maternity", "paternity", "bereavement",
@@ -88,11 +94,17 @@ _HI_TO_EN_HINTS: tuple[tuple[str, str], ...] = (
     ("sarkari", "statutory government"),
     ("niyam", "policy rules"),
     ("paise", "reimbursement"),
+    ("vetan", "salary"),
+    ("bima", "medical insurance"),
+    ("kiraya", "travel reimbursement"),
+    ("ghar se kaam", "work from home wfh"),
+    ("matritva", "maternity"),
+    ("pitritva", "paternity"),
 )
 
 
 def _normalize_query_for_search(raw_text: str, detected_language: str) -> str:
-    """Build normalized search text while keeping English queries untouched."""
+    """Build clean English retrieval/verification text while preserving raw_query."""
     cleaned = " ".join(raw_text.strip().split())
     if not cleaned:
         return ""
@@ -100,16 +112,23 @@ def _normalize_query_for_search(raw_text: str, detected_language: str) -> str:
         return cleaned
 
     lowered = cleaned.lower()
+    # Keep non-filler Latin words/numbers (e.g. 'paid', 'leaves', 'maternity', 'epfo')
+    ascii_tokens: list[str] = []
+    for tok in re.findall(r"[A-Za-z0-9-]+", lowered):
+        if tok not in _HINGLISH_MARKERS and tok not in ascii_tokens:
+            ascii_tokens.append(tok)
+
     hints: list[str] = []
     for src, target in _HI_TO_EN_HINTS:
         if src in lowered:
             for tok in target.split():
-                if tok not in hints:
+                if tok not in ascii_tokens and tok not in hints:
                     hints.append(tok)
 
-    if not hints:
-        return cleaned
-    return f"{cleaned} ({' '.join(hints)})"
+    combined = ascii_tokens + hints
+    if combined:
+        return " ".join(combined)
+    return cleaned
 
 
 def _is_pure_greeting(text: str) -> bool:

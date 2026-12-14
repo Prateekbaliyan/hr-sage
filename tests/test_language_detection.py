@@ -67,6 +67,15 @@ def test_unit_language_detection_english_hindi_mixed_and_boundaries(monkeypatch)
     hinglish = language_agent.detect_language_safely("Maternity leave kitne weeks ki hoti hai?")
     assert hinglish["detected_language"] == "mixed"
     assert hinglish["is_greeting"] is False
+    assert hinglish["normalized_query"] == "maternity leave weeks"
+
+    hinglish_noun = language_agent.detect_language_safely("Maternity chutti kitne week ki hai?")
+    assert hinglish_noun["detected_language"] == "mixed"
+    assert hinglish_noun["normalized_query"] == "maternity week leave"
+
+    paid_hinglish = language_agent.detect_language_safely("paid leaves ke baare me batao")
+    assert paid_hinglish["detected_language"] == "mixed"
+    assert paid_hinglish["normalized_query"] == "paid leaves"
 
     partial = language_agent.detect_language_safely("leave?")
     assert partial["detected_language"] == "en"
@@ -140,6 +149,16 @@ def test_graph_hindi_policy_web_fallback_and_greetings_mocked(monkeypatch) -> No
         assert "22 working days" in hi_state["answer"]
         assert len(hi_state["citations"]) >= 1
         assert any(s["agent_name"] == "Language Agent" for s in hi_state["trace_steps"])
+
+        # 1b. Hinglish mixed query with filler words -> normalizes cleanly without false escalation
+        hinglish_state = run_agent_workflow(
+            question="paid leaves ke baare me batao",
+            user=user,
+            db=db,
+        )
+        assert hinglish_state["detected_language"] == "mixed"
+        assert hinglish_state["decision"] == "ANSWER"
+        assert "22 working days" in hinglish_state["answer"]
 
         # 2. Mocked Web Fallback on statutory question (no live Tavily/DDGS)
         monkeypatch.setattr("app.agents.retrieval_agent.hybrid_search", lambda **_kwargs: [])
