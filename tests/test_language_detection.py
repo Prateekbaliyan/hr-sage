@@ -146,11 +146,13 @@ def test_graph_hindi_policy_web_fallback_and_greetings_mocked(monkeypatch) -> No
         )
         assert hi_state["detected_language"] == "hi"
         assert hi_state["decision"] == "ANSWER"
+        assert "सत्यापित HR नीति के अनुसार" in hi_state["answer"]
+        assert "फुल-टाइम कर्मचारियों को मिलता है" in hi_state["answer"]
         assert "22 working days" in hi_state["answer"]
         assert len(hi_state["citations"]) >= 1
         assert any(s["agent_name"] == "Language Agent" for s in hi_state["trace_steps"])
 
-        # 1b. Hinglish mixed query with filler words -> normalizes cleanly without false escalation
+        # 1b. Hinglish mixed query -> normalizes cleanly AND responds in Hinglish style
         hinglish_state = run_agent_workflow(
             question="paid leaves ke baare me batao",
             user=user,
@@ -158,6 +160,8 @@ def test_graph_hindi_policy_web_fallback_and_greetings_mocked(monkeypatch) -> No
         )
         assert hinglish_state["detected_language"] == "mixed"
         assert hinglish_state["decision"] == "ANSWER"
+        assert "Verified HR policy ke mutabik" in hinglish_state["answer"]
+        assert "milti hai" in hinglish_state["answer"]
         assert "22 working days" in hinglish_state["answer"]
 
         # 2. Mocked Web Fallback on statutory question (no live Tavily/DDGS)
@@ -184,13 +188,18 @@ def test_graph_hindi_policy_web_fallback_and_greetings_mocked(monkeypatch) -> No
         assert any(c["source_type"] == "External" for c in web_state["citations"])
         assert any(s["agent_name"] == "Web Search Tool" for s in web_state["trace_steps"])
 
-        # 3. Greeting in Hindi & English -> polite reply without escalating HR ticket
+        # 3. Greeting in Hindi, Hinglish & English -> style-matched reply without escalating HR ticket
         ticket_before = db.query(Ticket).count()
         greet_hi = run_agent_workflow(question="नमस्ते", user=user, db=db)
+        greet_hinglish = run_agent_workflow(question="Namaste", user=user, db=db)
         greet_en = run_agent_workflow(question="Hello!", user=user, db=db)
         assert greet_hi["is_greeting"] is True and greet_hi["decision"] == "ANSWER"
+        assert "नमस्ते! मैं HR SAGE हूँ" in greet_hi["answer"]
+        assert greet_hinglish["is_greeting"] is True and greet_hinglish["decision"] == "ANSWER"
+        assert "Namaste! Main HR SAGE hoon" in greet_hinglish["answer"]
         assert greet_en["is_greeting"] is True and greet_en["decision"] == "ANSWER"
-        assert greet_hi["citations"] == [] and greet_en["citations"] == []
+        assert "Hello! I am HR SAGE" in greet_en["answer"]
+        assert greet_hi["citations"] == [] and greet_hinglish["citations"] == [] and greet_en["citations"] == []
         assert db.query(Ticket).count() == ticket_before
     finally:
         db.rollback()
