@@ -6,6 +6,7 @@ from langgraph.graph import END, START, StateGraph
 from sqlalchemy.orm import Session
 
 from app.agents.action_response_agent import run_action_response_agent
+from app.agents.language_agent import run_language_detection_agent
 from app.agents.query_agent import run_query_agent
 from app.agents.retrieval_agent import run_retrieval_agent
 from app.agents.state import AgentState, make_trace_step
@@ -19,7 +20,7 @@ def _investigate_node(state: AgentState) -> dict:
     """Autonomous Investigation node: reformulates query and broadens search across all domains."""
     started = time.perf_counter()
     next_round = int(state.get("investigation_round", 0)) + 1
-    orig = state["question"]
+    orig = state.get("normalized_query") or state["question"]
     reformulated = f"{orig} policy rules eligibility procedure allowance"
     trace = list(state.get("trace_steps", []))
     trace.append(
@@ -46,7 +47,8 @@ def _web_search_node(state: AgentState) -> dict:
     started = time.perf_counter()
     runtime = state.get("runtime_settings", {})
     allowlist = runtime.get("trusted_domains")
-    web_hits = search_trusted_web(state["question"], allowlist=allowlist, max_results=4)
+    web_query = state.get("search_query") or state.get("normalized_query") or state["question"]
+    web_hits = search_trusted_web(web_query, allowlist=allowlist, max_results=4)
 
     trace = list(state.get("trace_steps", []))
     trace.append(
@@ -62,6 +64,12 @@ def _web_search_node(state: AgentState) -> dict:
         )
     )
     return {"web_results": web_hits, "trace_steps": trace}
+
+
+def _route_after_language(state: AgentState) -> str:
+    if state.get("is_greeting"):
+        return "greeting_end"
+    return "understand"
 
 
 def _route_after_query(state: AgentState) -> str:
@@ -83,6 +91,12 @@ def build_agent_graph(db: Session, user: User, conversation_id: int | None = Non
     """Compile the LangGraph workflow bound to the authenticated user and DB session."""
     graph = StateGraph(AgentState)
 
+    def _language_node(state: AgentState) -> dict:
+        return run_language_detection_agent(state)
+
+    def _greeting_prep(state: AgentState) -> dict:
+        return {"decision": "ANSWER", "domain": "general"}
+
     def _query_node(state: AgentState) -> dict:
         return run_query_agent(state)
 
@@ -100,6 +114,8 @@ def build_agent_graph(db: Session, user: User, conversation_id: int | None = Non
             state, db=db, user=user, conversation_id=conversation_id
         )
 
+    graph.add_node("language_detection", _language_node)
+    graph.add_node("greeting_prep", _greeting_prep)
     graph.add_node("query_agent", _query_node)
     graph.add_node("clarify_prep", _clarify_prep)
     graph.add_node("retrieval_agent", _retrieve_node)
@@ -108,7 +124,13 @@ def build_agent_graph(db: Session, user: User, conversation_id: int | None = Non
     graph.add_node("web_search_step", _web_search_node)
     graph.add_node("action_response_agent", _respond_node)
 
-    graph.add_edge(START, "query_agent")
+    graph.add_edge(START, "language_detection")
+    graph.add_conditional_edges(
+        "language_detection",
+        _route_after_language,
+        {"greeting_end": "greeting_prep", "understand": "query_agent"},
+    )
+    graph.add_edge("greeting_prep", "action_response_agent")
     graph.add_conditional_edges(
         "query_agent",
         _route_after_query,

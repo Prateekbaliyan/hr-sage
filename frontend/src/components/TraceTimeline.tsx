@@ -11,13 +11,19 @@ interface TraceTimelineProps {
   onExportJson?: () => void;
 }
 
-type AgentNodeKey = "Query Agent" | "Retrieval Agent" | "Verification Agent" | "Action / Response Agent";
+type AgentNodeKey =
+  | "Language Agent"
+  | "Query Agent"
+  | "Retrieval Agent"
+  | "Verification Agent"
+  | "Action / Response Agent";
 
 const PIPELINE_NODES: Array<{ key: AgentNodeKey; short: string; x: number }> = [
-  { key: "Query Agent", short: "Query", x: 58 },
-  { key: "Retrieval Agent", short: "Retrieval", x: 186 },
-  { key: "Verification Agent", short: "Verify", x: 314 },
-  { key: "Action / Response Agent", short: "Action", x: 442 },
+  { key: "Language Agent", short: "Lang", x: 52 },
+  { key: "Query Agent", short: "Query", x: 158 },
+  { key: "Retrieval Agent", short: "Retrieval", x: 264 },
+  { key: "Verification Agent", short: "Verify", x: 370 },
+  { key: "Action / Response Agent", short: "Action", x: 476 },
 ];
 
 /** Spring-physics Sufficiency Dial + interactive SVG Agent Pipeline Map with compact list toggle. */
@@ -136,14 +142,14 @@ export function TraceTimeline({
         <div style={{ marginTop: "0.65rem" }}>
           <div style={{ overflowX: "auto" }}>
             <svg
-              viewBox="0 0 500 132"
+              viewBox="0 0 530 132"
               width="100%"
-              style={{ minWidth: "360px", maxHeight: "140px", display: "block" }}
+              style={{ minWidth: "380px", maxHeight: "140px", display: "block" }}
               role="img"
               aria-label="Agent pipeline execution map"
             >
               {/* Main horizontal track */}
-              <line x1="58" y1="62" x2="442" y2="62" stroke="var(--border-hairline)" strokeWidth="2.5" />
+              <line x1="52" y1="62" x2="476" y2="62" stroke="var(--border-hairline)" strokeWidth="2.5" />
 
               {/* Travelling dot when live streaming */}
               {liveStreaming && !reduced && (
@@ -151,7 +157,7 @@ export function TraceTimeline({
                   r="4"
                   cy="62"
                   fill="var(--accent-mustard)"
-                  animate={{ cx: [58, 442] }}
+                  animate={{ cx: [52, 476] }}
                   transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut" }}
                 />
               )}
@@ -160,14 +166,14 @@ export function TraceTimeline({
               {hasInvestigate && (
                 <g>
                   <path
-                    d="M 314 44 Q 250 8 186 44"
+                    d="M 370 44 Q 317 8 264 44"
                     fill="none"
                     stroke="var(--accent-mustard)"
                     strokeWidth="2"
                     strokeDasharray="4 3"
                   />
                   <text
-                    x="250"
+                    x="317"
                     y="17"
                     textAnchor="middle"
                     fill="var(--ink-muted)"
@@ -183,13 +189,13 @@ export function TraceTimeline({
               {hasWebSearch && (
                 <g>
                   <path
-                    d="M 314 80 L 314 114 L 390 114"
+                    d="M 370 80 L 370 114 L 440 114"
                     fill="none"
                     stroke="var(--accent-slate)"
                     strokeWidth="2"
                   />
                   <rect
-                    x="375"
+                    x="426"
                     y="102"
                     width="82"
                     height="22"
@@ -199,7 +205,7 @@ export function TraceTimeline({
                     strokeWidth="1.5"
                   />
                   <text
-                    x="416"
+                    x="467"
                     y="116"
                     textAnchor="middle"
                     fill="var(--accent-slate)"

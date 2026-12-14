@@ -10,14 +10,14 @@ def run_retrieval_agent(state: AgentState, user: User) -> dict:
     """Retrieve internal HR policy chunks filtered by the authenticated user's access level."""
     started = time.perf_counter()
     round_idx = int(state.get("investigation_round", 0))
-    query = state.get("search_query") or state["question"]
+    query = state.get("search_query") or state.get("normalized_query") or state["question"]
     domain = state.get("domain", "unknown")
 
     # Search all accessible domains so cross-domain policies and potential conflicts are surfaced;
     # Round 2 (Autonomous Investigation) reformulates the query and broadens into superseded history.
     target_domain = None
 
-    q_low = state["question"].lower()
+    q_low = query.lower()
     wants_history = any(
         w in q_low for w in ("v1", "previous version", "old policy", "used to be", "superseded")
     )

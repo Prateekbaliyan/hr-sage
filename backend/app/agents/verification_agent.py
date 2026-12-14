@@ -121,7 +121,13 @@ def _compute_baseline_scores(
 def run_verification_agent(state: AgentState) -> dict:
     """Verify retrieved evidence, OCR confidence, version freshness, conflicts, and decide next step."""
     started = time.perf_counter()
-    question = state["question"]
+    raw_question = state["question"]
+    detected_lang = state.get("detected_language", "en")
+    question = (
+        state.get("normalized_query") or raw_question
+        if detected_lang in {"hi", "mixed"}
+        else raw_question
+    )
     chunks = state.get("retrieved_chunks", [])
     web_results = state.get("web_results", [])
     intent = state.get("intent", "policy_question")

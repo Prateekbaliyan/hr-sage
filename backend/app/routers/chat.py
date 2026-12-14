@@ -160,6 +160,13 @@ def stream_chat_turn(
             "steps": final_state.get("trace_steps", []),
             "verification": ver,
             "decision": final_state.get("decision"),
+            "language": {
+                "detected_language": final_state.get("detected_language", "en"),
+                "confidence": final_state.get("language_confidence", 0.0),
+                "method": final_state.get("detection_method", "script_heuristic"),
+                "fallback_used": bool(final_state.get("language_fallback_used", False)),
+                "is_greeting": bool(final_state.get("is_greeting", False)),
+            },
         }
         draft = final_state.get("action_draft")
 

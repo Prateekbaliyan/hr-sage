@@ -5,6 +5,15 @@ from typing import Any, Literal, TypedDict
 from pydantic import BaseModel, Field
 
 
+class LanguageDetectionOut(BaseModel):
+    """Structured output returned by Language Detection Agent."""
+
+    detected_language: Literal["en", "hi", "mixed", "unknown"] = "en"
+    confidence: float = Field(ge=0.0, le=1.0, default=0.9)
+    is_greeting: bool = False
+    normalized_query: str = ""
+
+
 class QueryAnalysisOut(BaseModel):
     """Structured output returned by Query Agent."""
 
@@ -53,6 +62,16 @@ class AgentState(TypedDict, total=False):
     question: str
     user_context: dict[str, Any]
     runtime_settings: dict[str, Any]
+
+    # Language Detection Agent outputs
+    raw_query: str
+    detected_language: str
+    language_confidence: float
+    detection_method: str
+    language_fallback_used: bool
+    language_error: str | None
+    is_greeting: bool
+    normalized_query: str
 
     # Query Agent outputs
     intent: str

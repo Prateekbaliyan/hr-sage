@@ -102,6 +102,7 @@ def _synthesize_answer(
     web_results: list[dict],
     user_context: dict,
     runtime: dict,
+    detected_language: str = "en",
 ) -> tuple[str, dict[str, str]]:
     llm = LLMClient(provider=runtime.get("llm_provider"))
     if llm.is_configured() and (chunks or web_results):
@@ -127,6 +128,7 @@ def _synthesize_answer(
             "You are the Action / Response Agent for HR SAGE. Write a concise, clear, strictly grounded "
             "answer using ONLY the provided internal policy passages and external results. "
             "Always cite inline as [Document Name, version, section, eff. date]. "
+            f"Respond in Hindi if detected_language='{detected_language}' is 'hi', otherwise clear English (keeping policy terms/citations exact). "
             "If external sources are used, label them explicitly as External and state that company policy takes priority. "
             "If both active and superseded versions appear, prioritize the active version and note the change briefly."
         )
@@ -178,7 +180,10 @@ def _synthesize_answer(
             "External official reference (company policy always takes priority):\n"
             + "\n".join(ext_lines)
         )
-    return "\n\n".join(parts), highlights
+    joined = "\n\n".join(parts)
+    if detected_language == "hi" and joined:
+        joined = f"सत्यापित HR नीति के अनुसार (Verified Policy Reference):\n\n{joined}"
+    return joined, highlights
 
 
 def _load_employee_record(employee_id: str | None) -> dict:
@@ -257,6 +262,13 @@ def run_action_response_agent(
     started = time.perf_counter()
     decision = state.get("decision", "ANSWER")
     question = state["question"]
+    scoring_question = (
+        state.get("normalized_query") or question
+        if state.get("detected_language", "en") in {"hi", "mixed"}
+        else question
+    )
+    detected_lang = state.get("detected_language", "en")
+    is_greeting = bool(state.get("is_greeting", False))
     chunks = state.get("retrieved_chunks", [])
     web_results = state.get("web_results", [])
     ver = state.get("verification", {})
@@ -268,7 +280,19 @@ def run_action_response_agent(
     action_draft: dict | None = None
     ticket_id: int | None = None
 
-    if decision == "CLARIFY":
+    if is_greeting:
+        if detected_lang in {"hi", "mixed"}:
+            answer = (
+                "नमस्ते! मैं HR SAGE हूँ — Kestrel Systems की HR नीतियों (छुट्टी, यात्रा/रीइम्बर्समेंट, ऑनबोर्डिंग, WFH) "
+                "के सत्यापित जवाब और HR ड्राफ्ट में आपकी मदद के लिए। बताइए, आपको क्या जानकारी चाहिए?"
+            )
+        else:
+            answer = (
+                "Hello! I am HR SAGE, your verified HR policy assistant for Kestrel Systems. "
+                "Ask me about leave, reimbursements, onboarding, or WFH rules, and I will verify every answer from approved documents."
+            )
+
+    elif decision == "CLARIFY":
         answer = state.get("clarify_question") or (
             "Could you share your employment type (full-time or intern) and office location "
             "so I check the right policy?"
@@ -316,9 +340,9 @@ def run_action_response_agent(
 
     elif decision == "PREPARE_ACTION":
         answer_text, highlights = _synthesize_answer(
-            question, chunks, web_results, state.get("user_context", {}), state.get("runtime_settings", {})
+            scoring_question, chunks, web_results, state.get("user_context", {}), state.get("runtime_settings", {}), detected_language=detected_lang
         )
-        citations = _build_citations(chunks, web_results, question, suff, highlights)
+        citations = _build_citations(chunks, web_results, scoring_question, suff, highlights)
         act_type = state.get("action_type", "leave_request")
         if act_type == "none":
             act_type = "leave_request"
@@ -332,9 +356,9 @@ def run_action_response_agent(
 
     else:  # ANSWER
         answer, highlights = _synthesize_answer(
-            question, chunks, web_results, state.get("user_context", {}), state.get("runtime_settings", {})
+            scoring_question, chunks, web_results, state.get("user_context", {}), state.get("runtime_settings", {}), detected_language=detected_lang
         )
-        citations = _build_citations(chunks, web_results, question, suff, highlights)
+        citations = _build_citations(chunks, web_results, scoring_question, suff, highlights)
 
     trace = list(state.get("trace_steps", []))
     step = make_trace_step(

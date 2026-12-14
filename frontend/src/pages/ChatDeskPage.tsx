@@ -565,6 +565,17 @@ export function ChatDeskPage() {
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
                   <div style={{ display: "flex", gap: "0.45rem", alignItems: "center", flexWrap: "wrap" }}>
                     <StampBadge label={stamp.label} variant={stamp.variant} />
+                    {msg.trace_json?.language?.detected_language && (
+                      <StampBadge
+                        label={
+                          msg.trace_json.language.fallback_used
+                            ? "LANG · FALLBACK"
+                            : `LANG · ${msg.trace_json.language.detected_language.toUpperCase()}`
+                        }
+                        variant={msg.trace_json.language.fallback_used ? "clarify" : "ocr"}
+                        slam={false}
+                      />
+                    )}
                     {citations.some((c) => c.source_type === "External") && (
                       <StampBadge label="EXTERNAL SOURCE" variant="external" />
                     )}

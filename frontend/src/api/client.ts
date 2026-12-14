@@ -164,7 +164,18 @@ export interface ChatMessage {
   content: string;
   decision: string | null;
   citations_json: CitationItem[] | null;
-  trace_json: { steps: TraceStep[]; verification?: Record<string, unknown>; decision?: string } | null;
+  trace_json: {
+    steps: TraceStep[];
+    verification?: Record<string, unknown>;
+    decision?: string;
+    language?: {
+      detected_language: string;
+      confidence: number;
+      method: string;
+      fallback_used?: boolean;
+      is_greeting?: boolean;
+    };
+  } | null;
   clarify_options_json: string[] | null;
   action_draft_id: number | null;
   created_at: string;

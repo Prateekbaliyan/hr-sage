@@ -175,7 +175,9 @@ def _heuristic_analyze(question: str, user_context: dict) -> QueryAnalysisOut:
 def run_query_agent(state: AgentState) -> dict:
     """Analyze the employee question, extract entities, and detect missing context."""
     started = time.perf_counter()
-    question = state["question"]
+    raw_question = state["question"]
+    question = state.get("normalized_query") or raw_question
+    detected_lang = state.get("detected_language", "en")
     user_context = state.get("user_context", {})
     runtime = state.get("runtime_settings", {})
 
@@ -198,7 +200,11 @@ def run_query_agent(state: AgentState) -> dict:
             "and detect missing_context ONLY if critical context like employment_type or location is 'unspecified' "
             "and required by the policy question."
         )
-        usr_prompt = f"Question: {question}\nEmployee context (non-PII): {safe_ctx}"
+        usr_prompt = (
+            f"Question ({detected_lang}): {raw_question}\n"
+            f"Normalized query: {question}\n"
+            f"Employee context (non-PII): {safe_ctx}"
+        )
         try:
             llm_out = llm.generate_json(sys_prompt, usr_prompt, QueryAnalysisOut)
             # Keep deterministic missing_context safety if employment_type was explicitly unspecified
@@ -222,7 +228,7 @@ def run_query_agent(state: AgentState) -> dict:
             f"intent={analysis.intent}, domain={analysis.domain}, "
             f"missing={analysis.missing_context or 'none'}"
         ),
-        inputs={"question": question[:160]},
+        inputs={"question": raw_question[:160], "detected_language": detected_lang},
         outputs={
             "intent": analysis.intent,
             "domain": analysis.domain,
